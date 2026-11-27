@@ -44,8 +44,12 @@ export function buildRequestUrl(
 
                 if (basePath.endsWith("/api/v1") && cleanEndpoint.startsWith("/api/v1/")) {
                     url = `${parsed.origin}${basePath}${cleanEndpoint.replace(/^\/api\/v1/, "")}`;
+                } else if (basePath.endsWith("/api/v1") && cleanEndpoint.startsWith("/v1/")) {
+                    url = `${parsed.origin}${basePath}${cleanEndpoint.replace(/^\/v1/, "")}`;
                 } else if (!basePath && !cleanEndpoint.startsWith("/api/")) {
-                    url = `${parsed.origin}/api/v1${cleanEndpoint}`;
+                    url = cleanEndpoint.startsWith("/v1/")
+                        ? `${parsed.origin}/api${cleanEndpoint}`
+                        : `${parsed.origin}/api/v1${cleanEndpoint}`;
                 } else {
                     url = `${parsed.origin}${basePath}${cleanEndpoint}`;
                 }
@@ -56,6 +60,8 @@ export function buildRequestUrl(
             const baseClean = rawBase.startsWith("/") ? rawBase : `/${rawBase}`;
             if (baseClean === "/api/v1" && cleanEndpoint.startsWith("/api/v1/")) {
                 url = cleanEndpoint;
+            } else if (baseClean === "/api/v1" && cleanEndpoint.startsWith("/v1/")) {
+                url = `${baseClean}${cleanEndpoint.replace(/^\/v1/, "")}`;
             } else if (cleanEndpoint.startsWith(baseClean)) {
                 url = cleanEndpoint;
             } else {

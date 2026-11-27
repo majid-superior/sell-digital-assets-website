@@ -41,7 +41,11 @@ export interface User {
   role: UserRole;
   roles?: string[];
   role_id?: number;
+  account_type?: "user" | "seller_member";
+  seller_id?: string | null;
   parent_seller_id?: string | null;
+  storefront_id?: string | null;
+  store_title?: string | null;
   allowed_permissions?: string[];
   permissions?: string[];
   avatarUrl?: string;
@@ -113,7 +117,11 @@ export interface StoreTeamMember {
   role_id: number;
   role_name?: string;
   role_scope?: string;
+  seller_id?: string;
   parent_seller_id: string;
+  storefront_id?: string | null;
+  store_url?: string | null;
+  store_title?: string | null;
   status: "active" | "suspended" | "pending" | "deactive";
   allowed_permissions?: string[];
   permissions?: string[];

@@ -33,7 +33,7 @@ export const SELLER_NAV_ITEMS: DashboardNavItem[] = [
       {
         id: "seller-assets-upload",
         label: "Upload",
-        path: "/dashboard/seller/assets/upload/files",
+        path: "/dashboard/seller/upload",
         icon: "UploadCloud",
       },
       {

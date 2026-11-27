@@ -1,8 +1,113 @@
 // src/types/asset.ts
 
 export type TierType = "personal" | "commercial" | "extended";
-export type AssetStatus = "draft" | "pending" | "under_review" | "needs_update" | "published" | "rejected" | "archived";
+export type AssetStatus =
+  | "draft"
+  | "pending"
+  | "under_review"
+  | "needs_update"
+  | "published"
+  | "rejected"
+  | "archived";
 export type MediaType = "thumbnail" | "screenshot" | "preview_audio" | "preview_video";
+
+export type AssetCategory =
+  | "UNITY"
+  | "BLENDER"
+  | "THEME"
+  | "CODE"
+  | "UI_KIT"
+  | "IMAGE"
+  | "VIDEO"
+  | "AUDIO"
+  | "EBOOK"
+  | "AI_PROMPT"
+  | "OTHER";
+
+export type AssetMetadataValue = string | number | boolean | undefined;
+export type AssetMetadata = Record<string, AssetMetadataValue>;
+
+export type UploadStrategy = "SINGLE" | "MULTIPART";
+
+export interface MultipartUploadPartTarget {
+  partNumber: number;
+  url: string;
+}
+
+export interface CompletedMultipartPart {
+  partNumber: number;
+  etag: string;
+}
+
+export interface CompleteMultipartPayload {
+  uploadId: string;
+  parts: CompletedMultipartPart[];
+}
+
+export interface UploadIntentRequest {
+  assetId?: string;
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  category: AssetCategory;
+  partCount?: number;
+  partSizeBytes?: number;
+}
+
+export interface UploadIntentResponse {
+  assetId: string;
+  uploadStrategy: UploadStrategy;
+  presignedUrl?: string;
+  multipartUrls?: Array<string | MultipartUploadPartTarget>;
+  uploadId?: string;
+  storageKey?: string;
+}
+
+export interface CustomPreviewPayload {
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  type: "thumbnail" | "screenshot";
+  storageKey?: string;
+  url?: string;
+}
+
+export interface PublishAssetPayload {
+  title: string;
+  shortDescription?: string;
+  price: number;
+  category: AssetCategory;
+  metadata?: AssetMetadata;
+  thumbnailUrl?: string;
+  screenshotUrls?: string[];
+  customPreviews?: CustomPreviewPayload[];
+}
+
+export interface AssetTierInput {
+  tierType: TierType;
+  price: number;
+  licenseTermsSummary?: string;
+}
+
+export interface CompleteAssetUpdatePayload {
+  title: string;
+  slug?: string;
+  categoryId?: number;
+  category?: AssetCategory;
+  shortDescription: string;
+  fullDescription?: string | null;
+  tags?: string[];
+  tiers?: AssetTierInput[];
+  price?: number;
+  metadata?: AssetMetadata;
+  technicalSpecs?: Record<string, unknown>;
+  replaceTechnicalSpecs?: boolean;
+  version?: string;
+  status?: "draft" | "published" | "pending" | "archived";
+  thumbnailUrl?: string;
+  screenshotUrls?: string[];
+  customPreviews?: CustomPreviewPayload[];
+}
 
 export interface AssetTier {
   id: string;
@@ -39,6 +144,7 @@ export interface DigitalAsset {
   id: string;
   seller_id: string;
   category_id: number;
+  asset_category?: AssetCategory;
   title: string;
   slug: string;
   short_description: string;
@@ -51,9 +157,11 @@ export interface DigitalAsset {
   reviewed_at?: string | null;
   submitted_at?: string | null;
   thumbnail_url?: string;
+  screenshot_count?: number;
   file_count?: number;
   tags: string[];
   technical_specs: Record<string, unknown>;
+  metadata?: AssetMetadata;
   view_count: number;
   download_count: number;
   is_curated?: boolean;
@@ -110,4 +218,3 @@ export interface AssetListResponse {
 
 // Aliases for backward compatibility
 export type LicenseType = TierType;
-export type AssetCategory = string;

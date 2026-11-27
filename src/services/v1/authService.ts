@@ -22,8 +22,14 @@ class AuthService {
         role?: string;
         roles?: string[];
         role_id?: number;
+        account_type?: "user" | "seller_member";
+        accountType?: "user" | "seller_member";
+        seller_id?: string | null;
+        sellerId?: string | null;
         parent_seller_id?: string | null;
         parentSellerId?: string | null;
+        storefront_id?: string | null;
+        store_title?: string | null;
         allowed_permissions?: string[];
         allowedPermissions?: string[];
         permissions?: string[];
@@ -34,7 +40,12 @@ class AuthService {
         let role: UserRole = "buyer";
         const rawRole = (user.role || "").toLowerCase().trim();
         const roleId = user.role_id;
-        const parentSellerId = user.parent_seller_id || user.parentSellerId || null;
+        const sellerId =
+            user.seller_id ||
+            user.sellerId ||
+            user.parent_seller_id ||
+            user.parentSellerId ||
+            null;
 
         if (roleId === 1 || rawRole === "admin") {
             role = "admin";
@@ -53,12 +64,16 @@ class AuthService {
         }
 
         const isStoreTeam =
+            user.account_type === "seller_member" ||
+            user.accountType === "seller_member" ||
             role === "manager" ||
             role === "user" ||
             role === "store_manager" ||
             role === "content_uploader" ||
             role === "analyst" ||
-            Boolean(parentSellerId);
+            Boolean(sellerId);
+
+        const accountType: "user" | "seller_member" = isStoreTeam ? "seller_member" : "user";
 
         const rolesList: string[] = Array.isArray(user.roles) && user.roles.length > 0
             ? user.roles
@@ -67,7 +82,7 @@ class AuthService {
             : role === "admin"
             ? ["admin", "seller", "buyer"]
             : isStoreTeam
-            ? [role, "seller", "buyer"]
+            ? [role, "seller"]
             : [role];
 
         const allowedPerms: string[] = user.allowed_permissions || user.allowedPermissions || [];
@@ -82,7 +97,11 @@ class AuthService {
             role,
             roles: rolesList,
             role_id: roleId,
-            parent_seller_id: parentSellerId,
+            account_type: accountType,
+            seller_id: sellerId,
+            parent_seller_id: sellerId,
+            storefront_id: user.storefront_id ?? null,
+            store_title: user.store_title ?? null,
             allowed_permissions: allowedPerms,
             permissions,
             avatarUrl: user.avatarUrl,

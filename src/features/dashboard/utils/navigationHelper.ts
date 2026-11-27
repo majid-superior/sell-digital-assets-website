@@ -41,16 +41,17 @@ export function getUserPortalAccess(user: User | null, currentPath = ""): UserPo
 
     const rolesSet = new Set(rawRoles);
 
-    // Database role IDs: 1 = admin, 2 = seller, 3 = buyer/customer, 4 = manager, 5 = user, 6 = analyst
+    // Database role IDs: 1 = admin, 2 = seller, 3 = buyer/customer; seller_members: 4 = manager, 5 = user, 6 = analyst, or custom store roles
     const isAdmin = rolesSet.has("admin") || user.role_id === 1;
     const isStoreTeam =
+        user.account_type === "seller_member" ||
         rolesSet.has("manager") ||
         rolesSet.has("store_manager") ||
         rolesSet.has("user") ||
         rolesSet.has("content_uploader") ||
         rolesSet.has("analyst") ||
         [4, 5, 6].includes(user.role_id || 0) ||
-        Boolean(user.parent_seller_id);
+        Boolean(user.seller_id || user.parent_seller_id);
     const isSeller =
         isAdmin ||
         rolesSet.has("seller") ||
@@ -58,10 +59,9 @@ export function getUserPortalAccess(user: User | null, currentPath = ""): UserPo
         Boolean(user.sellerProfile) ||
         isStoreTeam;
 
-    // Unified Marketplace Principle:
-    // Every authenticated user has Buyer capabilities (they can purchase assets, download deliverables, and manage keys).
-    // Sellers and Admins have both capabilities (selling & buying), enabling the Dual-Portal Switcher.
-    const canAccessBuyer = true;
+    // Store team members live in seller_members bound strictly to their seller's store (Seller Portal only).
+    // Main platform users live in users: every main user has Buyer capabilities, while Sellers & Admins have both portals.
+    const canAccessBuyer = isAdmin || !isStoreTeam;
     const canAccessSeller = isAdmin || isSeller;
     const hasBothRoles = canAccessSeller && canAccessBuyer;
 

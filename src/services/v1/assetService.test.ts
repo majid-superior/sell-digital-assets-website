@@ -251,4 +251,127 @@ describe("assetService.getFeaturedAssets Integration & Contract", () => {
       expect(res.reason).toContain("already in use");
     });
   });
+
+  describe("assetService One-Click Smart Upload Endpoints", () => {
+    it("requestUploadIntent sends POST /v1/seller/assets/upload-intent and auto-computes 20MB part count when > 100MB", async () => {
+      const largeSize = 150 * 1024 * 1024; // 150 MB -> 8 parts of 20 MB
+      vi.spyOn(apiClient, "post").mockResolvedValueOnce({
+        success: true,
+        data: {
+          assetId: "draft-asset-99",
+          uploadStrategy: "MULTIPART",
+          uploadId: "mp-123",
+          multipartUrls: Array.from({ length: 8 }, (_, idx) => `https://r2.example.com/part-${idx + 1}`),
+        },
+      });
+
+      const intent = await assetService.requestUploadIntent({
+        fileName: "sci-fi-pack-v2.unitypackage",
+        mimeType: "application/octet-stream",
+        fileSize: largeSize,
+        category: "UNITY",
+      });
+
+      expect(apiClient.post).toHaveBeenCalledWith("/v1/seller/assets/upload-intent", {
+        fileName: "sci-fi-pack-v2.unitypackage",
+        mimeType: "application/octet-stream",
+        fileSize: largeSize,
+        category: "UNITY",
+        partSizeBytes: 20 * 1024 * 1024,
+        partCount: 8,
+      });
+      expect(intent.assetId).toBe("draft-asset-99");
+      expect(intent.uploadStrategy).toBe("MULTIPART");
+    });
+
+    it("uploadMultipartFile limits concurrency to max 3 chunks and completes via POST /v1/seller/assets/{assetId}/complete-multipart", async () => {
+      let activeUploads = 0;
+      let maxObservedConcurrency = 0;
+
+      vi.spyOn(assetService, "uploadFileDirect").mockImplementation(
+        async (_url, _chunk, onProgress) => {
+          activeUploads += 1;
+          maxObservedConcurrency = Math.max(maxObservedConcurrency, activeUploads);
+          await new Promise((resolve) => setTimeout(resolve, 10));
+          onProgress?.(100);
+          activeUploads -= 1;
+          return { etag: `etag-${_url}` };
+        }
+      );
+
+      const postSpy = vi.spyOn(apiClient, "post").mockResolvedValueOnce({
+        success: true,
+        data: { storageKey: "vault/assets/draft-asset-99/bundle.zip" },
+      });
+
+      const fakeLargeBlob = new Blob([new Uint8Array(60)], { type: "application/zip" });
+      const urls = [
+        "https://r2.example.com/p1",
+        "https://r2.example.com/p2",
+        "https://r2.example.com/p3",
+        "https://r2.example.com/p4",
+        "https://r2.example.com/p5",
+        "https://r2.example.com/p6",
+      ];
+
+      const progressUpdates: number[] = [];
+      await assetService.uploadMultipartFile({
+        assetId: "draft-asset-99",
+        uploadId: "mp-123",
+        file: fakeLargeBlob,
+        multipartUrls: urls,
+        chunkSizeBytes: 10,
+        onProgress: (pct) => progressUpdates.push(pct),
+      });
+
+      expect(maxObservedConcurrency).toBeLessThanOrEqual(3);
+      expect(maxObservedConcurrency).toBeGreaterThan(1);
+      expect(postSpy).toHaveBeenCalledWith(
+        "/v1/seller/assets/draft-asset-99/complete-multipart",
+        {
+          uploadId: "mp-123",
+          parts: urls.map((u, idx) => ({
+            partNumber: idx + 1,
+            etag: `etag-${u}`,
+          })),
+        }
+      );
+      expect(progressUpdates[progressUpdates.length - 1]).toBe(100);
+    });
+
+    it("publishDraftAsset sends PATCH /v1/seller/assets/{assetId} with title, price, category, and metadata", async () => {
+      const mockPublished = {
+        id: "draft-asset-99",
+        title: "Sci Fi Pack v2",
+        slug: "sci-fi-pack-v2",
+        status: "published",
+      } as DigitalAsset;
+
+      const patchSpy = vi.spyOn(apiClient, "patch").mockResolvedValueOnce({
+        success: true,
+        data: mockPublished,
+      });
+
+      const result = await assetService.publishDraftAsset("draft-asset-99", {
+        title: "Sci Fi Pack v2",
+        price: 29,
+        category: "UNITY",
+        metadata: {
+          engineVersion: "Unity 6 LTS",
+          renderPipeline: "URP",
+        },
+      });
+
+      expect(patchSpy).toHaveBeenCalledWith("/v1/seller/assets/draft-asset-99", {
+        title: "Sci Fi Pack v2",
+        price: 29,
+        category: "UNITY",
+        metadata: {
+          engineVersion: "Unity 6 LTS",
+          renderPipeline: "URP",
+        },
+      });
+      expect(result.title).toBe("Sci Fi Pack v2");
+    });
+  });
 });

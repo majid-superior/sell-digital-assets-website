@@ -264,7 +264,7 @@ export const DashboardSidenav: React.FC<DashboardSidenavProps> = ({
             });
             if (onClose) onClose();
             // Full refresh to sync user session and navigation access
-            window.location.href = "/dashboard/seller/assets/new";
+            window.location.href = "/dashboard/seller/upload";
         } catch (err) {
             const msg = err instanceof Error ? err.message : "Failed to upgrade account";
             toast.error("Upgrade Failed", { id: "upgrade-seller", description: msg });

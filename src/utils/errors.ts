@@ -99,6 +99,10 @@ function cleanRawErrorMessage(msg: string): string {
     return "You do not have permission to perform this action, or the upload session expired.";
   }
 
+  if (/^Route\s+(GET|POST|PUT|PATCH|DELETE|OPTIONS)\s+\S+\s+not found$/i.test(msg)) {
+    return "This service endpoint is currently unavailable. Please refresh the page or try again in a moment.";
+  }
+
   if (/HTTP status 404/i.test(msg)) {
     return "The requested resource could not be found.";
   }

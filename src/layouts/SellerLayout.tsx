@@ -13,7 +13,7 @@ const sellerNavItems: SellerNavItem[] = [
   { label: "Overview", path: "/seller/overview", icon: "dashboard" },
   { label: "Storefront", path: "/seller/storefront", icon: "storefront" },
   { label: "Assets", path: "/seller/assets", icon: "inventory_2" },
-  { label: "Upload", path: "/seller/assets/new/files", icon: "cloud_upload" },
+  { label: "Upload", path: "/seller/products/new", icon: "cloud_upload" },
   { label: "Sales", path: "/seller/orders", icon: "receipt_long" },
   { label: "Reviews", path: "/seller/reviews", icon: "star" },
   { label: "Disputes", path: "/seller/disputes", icon: "gavel" },

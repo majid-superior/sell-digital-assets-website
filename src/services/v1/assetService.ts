@@ -3,18 +3,27 @@ import { apiClient } from "@/services/api.ts";
 import { resolveStorageUrl, resolveMediaUrl } from "@/utils/media.ts";
 import type {
   DigitalAsset,
-  AssetFile,
-  AssetMedia,
   AssetListResponse,
   AssetStatus,
-  TierType,
-  MediaType,
+  UploadIntentRequest,
+  UploadIntentResponse,
+  MultipartUploadPartTarget,
+  CompletedMultipartPart,
+  CompleteMultipartPayload,
+  PublishAssetPayload,
+  CompleteAssetUpdatePayload,
 } from "@/types/asset.ts";
 import type {
   SellerStorefrontConfig,
   UpdateStorefrontPayload,
 } from "@/features/seller-dashboard/types.ts";
 import type { PublicSellerStorefront } from "@/features/public-catalog/types.ts";
+
+export const MULTIPART_THRESHOLD_BYTES = 100 * 1024 * 1024; // 100 MB
+export const MIN_MULTIPART_CHUNK_BYTES = 10 * 1024 * 1024; // 10 MB
+export const DEFAULT_MULTIPART_CHUNK_BYTES = 20 * 1024 * 1024; // 20 MB
+export const MAX_MULTIPART_CHUNK_BYTES = 25 * 1024 * 1024; // 25 MB
+export const MAX_CONCURRENT_MULTIPART_UPLOADS = 3;
 
 export interface AssetFilterParams {
   category?: number | string;
@@ -59,82 +68,6 @@ export interface SellerAssetListResponse {
   };
 }
 
-export interface LicenseTierConfig {
-  tier_type: TierType;
-  name: string;
-  default_price: number;
-  description: string;
-  license_terms_summary: string;
-  max_activations: number;
-  display_order: number;
-  is_active: boolean;
-}
-
-export interface CreateAssetTierInput {
-  tierType: TierType;
-  price: number;
-  licenseTermsSummary?: string;
-}
-
-export interface CreateAssetInput {
-  categoryId: number;
-  title: string;
-  slug?: string;
-  shortDescription: string;
-  fullDescription?: string | null;
-  tags?: string[];
-  technicalSpecs?: Record<string, unknown>;
-  tiers: CreateAssetTierInput[];
-}
-
-export interface UpdateAssetInput {
-  categoryId?: number;
-  title?: string;
-  slug?: string;
-  shortDescription?: string;
-  fullDescription?: string | null;
-  tags?: string[];
-  technicalSpecs?: Record<string, unknown>;
-  tiers?: CreateAssetTierInput[];
-}
-
-export interface PresignFileUploadPayload {
-  fileName: string;
-  contentType?: string;
-  version?: string;
-  fileSizeBytes?: number;
-}
-
-export interface PresignedUploadResult {
-  uploadUrl: string;
-  storageKey: string;
-  method: string;
-  expiresInSeconds: number;
-  previewUrl?: string;
-}
-
-export interface ConfirmFileUploadPayload {
-  storageKey: string;
-  fileName: string;
-  version?: string;
-  fileSizeBytes?: number;
-  fileChecksumSha256?: string;
-  manifestTree?: unknown[];
-}
-
-export interface PresignMediaUploadPayload {
-  fileName: string;
-  contentType: string;
-  mediaType: MediaType;
-  displayOrder?: number;
-}
-
-export interface ConfirmMediaUploadPayload {
-  storageKey: string;
-  mediaType: MediaType;
-  displayOrder?: number;
-}
-
 export interface CategoryTaxonomyNode {
   id: number;
   name: string;
@@ -144,6 +77,33 @@ export interface CategoryTaxonomyNode {
   parentId?: number | null;
   children?: CategoryTaxonomyNode[];
   assetCount?: number;
+}
+
+export interface DirectUploadResult {
+  etag?: string;
+}
+
+export interface MultipartUploadOptions {
+  assetId: string;
+  uploadId: string;
+  file: File | Blob;
+  multipartUrls: Array<string | MultipartUploadPartTarget>;
+  chunkSizeBytes?: number;
+  onProgress?: (percent: number) => void;
+  signal?: AbortSignal;
+}
+
+export interface PreviewUploadIntentRequest {
+  fileName: string;
+  mimeType: string;
+  fileSize: number;
+  previewType: "thumbnail" | "screenshot";
+}
+
+export interface PreviewUploadIntentResponse {
+  presignedUrl: string;
+  storageKey: string;
+  publicUrl?: string;
 }
 
 interface ApiResponseEnvelope<T> {
@@ -157,6 +117,67 @@ interface ApiResponseEnvelope<T> {
     totalPages: number;
   };
   stats?: SellerAssetStats;
+}
+
+function unwrapEnvelope<T>(res: ApiResponseEnvelope<T> | T): T {
+  if (res && typeof res === "object" && "data" in res && res.data !== undefined) {
+    return res.data;
+  }
+  return res as T;
+}
+
+function clampMultipartChunkSize(bytes?: number): number {
+  const target = bytes ?? DEFAULT_MULTIPART_CHUNK_BYTES;
+  return Math.min(
+    MAX_MULTIPART_CHUNK_BYTES,
+    Math.max(MIN_MULTIPART_CHUNK_BYTES, target)
+  );
+}
+
+function extractStorageErrorMessage(xhr: XMLHttpRequest): string {
+  const text = xhr.responseText?.trim();
+  if (text) {
+    try {
+      const parsed = JSON.parse(text) as Record<string, unknown>;
+      if (typeof parsed.message === "string" && parsed.message.trim()) {
+        return parsed.message.trim();
+      }
+      if (typeof parsed.error === "string" && parsed.error.trim()) {
+        return parsed.error.trim();
+      }
+    } catch {
+      // Response is XML or plain text from S3/R2
+    }
+
+    const xmlMatch = text.match(/<Message>([^<]+)<\/Message>/i);
+    if (xmlMatch?.[1]) {
+      return xmlMatch[1].trim();
+    }
+  }
+
+  switch (xhr.status) {
+    case 413:
+      return "The file exceeds the maximum allowed storage size limit. Please compress the file or choose a smaller package.";
+    case 400:
+      return "The storage server rejected the upload request. Please verify the file format and try again.";
+    case 401:
+      return "Your session has expired. Please sign in again to upload files.";
+    case 403:
+      return "The secure upload link expired or is no longer valid. Please retry the upload.";
+    case 404:
+      return "The storage upload destination could not be found. Please retry the upload.";
+    case 415:
+      return "This file format is not supported by the storage server.";
+    case 429:
+      return "Too many concurrent upload requests. Please wait a moment and retry.";
+    case 500:
+    case 502:
+    case 503:
+    case 504:
+      return "The storage server encountered a temporary issue. Please retry your upload in a few moments.";
+    default:
+      return "File upload could not be completed by the storage server. Please check your connection and try again.";
+  }
 }
 
 class AssetService {
@@ -217,10 +238,7 @@ class AssetService {
     const res = await apiClient.get<ApiResponseEnvelope<DigitalAsset> | DigitalAsset>(
       `/api/v1/assets/${encodeURIComponent(slug)}`
     );
-    if ("data" in res && res.data) {
-      return res.data;
-    }
-    return res as DigitalAsset;
+    return unwrapEnvelope(res);
   }
 
   /**
@@ -232,18 +250,12 @@ class AssetService {
       const sellerRes = await apiClient.get<ApiResponseEnvelope<DigitalAsset> | DigitalAsset>(
         `/api/v1/assets/seller/${encodeURIComponent(id)}`
       );
-      if ("data" in sellerRes && sellerRes.data) {
-        return sellerRes.data;
-      }
-      return sellerRes as DigitalAsset;
+      return unwrapEnvelope(sellerRes);
     } catch {
       const res = await apiClient.get<ApiResponseEnvelope<DigitalAsset> | DigitalAsset>(
         `/api/v1/assets/${encodeURIComponent(id)}`
       );
-      if ("data" in res && res.data) {
-        return res.data;
-      }
-      return res as DigitalAsset;
+      return unwrapEnvelope(res);
     }
   }
 
@@ -251,9 +263,9 @@ class AssetService {
    * Retrieve category taxonomy hierarchy.
    */
   async getCategoryTaxonomy(): Promise<CategoryTaxonomyNode[]> {
-    const res = await apiClient.get<ApiResponseEnvelope<CategoryTaxonomyNode[]> | CategoryTaxonomyNode[]>(
-      "/api/v1/assets/categories"
-    );
+    const res = await apiClient.get<
+      ApiResponseEnvelope<CategoryTaxonomyNode[]> | CategoryTaxonomyNode[]
+    >("/api/v1/assets/categories");
     if (!Array.isArray(res) && "data" in res && res.data) {
       return res.data;
     }
@@ -283,14 +295,15 @@ class AssetService {
    * Retrieve curated featured assets for homepage showcase.
    */
   async getFeaturedAssets(limit?: number): Promise<DigitalAsset[]> {
-    const res = limit !== undefined
-      ? await apiClient.get<ApiResponseEnvelope<DigitalAsset[]> | DigitalAsset[]>(
-          "/api/v1/assets/featured",
-          { params: { limit } }
-        )
-      : await apiClient.get<ApiResponseEnvelope<DigitalAsset[]> | DigitalAsset[]>(
-          "/api/v1/assets/featured"
-        );
+    const res =
+      limit !== undefined
+        ? await apiClient.get<ApiResponseEnvelope<DigitalAsset[]> | DigitalAsset[]>(
+            "/api/v1/assets/featured",
+            { params: { limit } }
+          )
+        : await apiClient.get<ApiResponseEnvelope<DigitalAsset[]> | DigitalAsset[]>(
+            "/api/v1/assets/featured"
+          );
 
     if (!Array.isArray(res) && "data" in res && res.data) {
       return res.data;
@@ -331,29 +344,7 @@ class AssetService {
   }
 
   /**
-   * Create a new draft asset (Seller role required).
-   */
-  async createDraftAsset(data: CreateAssetInput): Promise<DigitalAsset> {
-    const res = await apiClient.post<ApiResponseEnvelope<DigitalAsset>>(
-      "/api/v1/assets/seller",
-      data
-    );
-    return res.data || (res as unknown as DigitalAsset);
-  }
-
-  /**
-   * Update existing asset details (Seller role required).
-   */
-  async updateAsset(id: string, data: UpdateAssetInput): Promise<DigitalAsset> {
-    const res = await apiClient.patch<ApiResponseEnvelope<DigitalAsset>>(
-      `/api/v1/assets/seller/${encodeURIComponent(id)}`,
-      data
-    );
-    return res.data || (res as unknown as DigitalAsset);
-  }
-
-  /**
-   * Transition asset status (draft ↔ pending ↔ archived) with optional seller reply/revision notes.
+   * Transition asset status (draft <-> pending <-> archived) with optional seller reply/revision notes.
    */
   async updateAssetStatus(
     id: string,
@@ -368,7 +359,7 @@ class AssetService {
       `/api/v1/assets/seller/${encodeURIComponent(id)}/status`,
       payload
     );
-    return res.data || (res as unknown as DigitalAsset);
+    return unwrapEnvelope(res);
   }
 
   /**
@@ -378,40 +369,78 @@ class AssetService {
     const res = await apiClient.delete<ApiResponseEnvelope<{ id: string; deleted: boolean }>>(
       `/api/v1/assets/seller/${encodeURIComponent(id)}`
     );
-    return res.data || (res as unknown as { id: string; deleted: boolean });
+    return unwrapEnvelope(res);
   }
 
   /**
-   * Phase 1 Deliverable Upload: Request a time-limited signed URL for binary ZIP upload.
+   * One-Click Smart Upload Step 1: Request direct-to-storage upload intent and initialize DRAFT asset.
+   * Automatically calculates 20 MB chunk metadata when file exceeds 100 MB.
    */
-  async presignFileUpload(
-    id: string,
-    payload: PresignFileUploadPayload
-  ): Promise<PresignedUploadResult> {
-    const res = await apiClient.post<ApiResponseEnvelope<PresignedUploadResult>>(
-      `/api/v1/assets/seller/${encodeURIComponent(id)}/files/presign-upload`,
-      payload
-    );
-    return res.data;
+  async requestUploadIntent(payload: UploadIntentRequest): Promise<UploadIntentResponse> {
+    const isLargeFile = payload.fileSize > MULTIPART_THRESHOLD_BYTES;
+    const partSizeBytes = isLargeFile
+      ? clampMultipartChunkSize(payload.partSizeBytes)
+      : payload.partSizeBytes;
+    const partCount =
+      isLargeFile && partSizeBytes
+        ? payload.partCount ?? Math.ceil(payload.fileSize / partSizeBytes)
+        : payload.partCount;
+
+    const requestBody: UploadIntentRequest = {
+      ...(payload.assetId ? { assetId: payload.assetId } : {}),
+      fileName: payload.fileName,
+      mimeType: payload.mimeType || "application/octet-stream",
+      fileSize: payload.fileSize,
+      category: payload.category,
+      ...(partSizeBytes ? { partSizeBytes } : {}),
+      ...(partCount ? { partCount } : {}),
+    };
+
+    const res = await apiClient.post<
+      ApiResponseEnvelope<UploadIntentResponse> | UploadIntentResponse
+    >("/v1/seller/assets/upload-intent", requestBody);
+
+    return unwrapEnvelope(res);
   }
 
   /**
-   * Phase 2 Deliverable Upload: Stream binary file directly to storage endpoint with progress.
+   * One-Click Smart Upload Step 2a: Stream binary file or chunk directly to S3/R2 via PUT.
+   * Never attaches the application's Bearer JWT header to object storage requests.
    */
-  uploadBinary(
-    uploadUrl: string,
+  uploadFileDirect(
+    url: string,
     file: File | Blob,
-    onProgress?: (percent: number) => void
-  ): Promise<void> {
+    onProgress?: (percent: number) => void,
+    signal?: AbortSignal
+  ): Promise<DirectUploadResult> {
     return new Promise((resolve, reject) => {
-      const targetUrl = resolveStorageUrl(uploadUrl);
+      if (signal?.aborted) {
+        reject(new DOMException("File upload was cancelled.", "AbortError"));
+        return;
+      }
+
+      const targetUrl = resolveStorageUrl(url);
       const xhr = new XMLHttpRequest();
       xhr.open("PUT", targetUrl);
       xhr.setRequestHeader("Content-Type", file.type || "application/octet-stream");
 
+      const handleExternalAbort = () => {
+        xhr.abort();
+      };
+
+      if (signal) {
+        signal.addEventListener("abort", handleExternalAbort, { once: true });
+      }
+
+      const cleanup = () => {
+        if (signal) {
+          signal.removeEventListener("abort", handleExternalAbort);
+        }
+      };
+
       if (xhr.upload && onProgress) {
         xhr.upload.onprogress = (event) => {
-          if (event.lengthComputable) {
+          if (event.lengthComputable && event.total > 0) {
             const percent = Math.round((event.loaded / event.total) * 100);
             onProgress(percent);
           }
@@ -419,147 +448,235 @@ class AssetService {
       }
 
       xhr.onload = () => {
+        cleanup();
         if (xhr.status >= 200 && xhr.status < 300) {
           onProgress?.(100);
-          resolve();
+          const rawEtag = xhr.getResponseHeader("ETag") ?? xhr.getResponseHeader("etag");
+          const cleanEtag = rawEtag ? rawEtag.replace(/^"+|"+$/g, "") : undefined;
+          resolve({ etag: cleanEtag });
         } else {
-          // Parse server response or provide clear, human-understandable status explanation
-          let humanMessage = "";
-          const text = xhr.responseText?.trim();
-          if (text) {
-            try {
-              const parsed = JSON.parse(text) as Record<string, unknown>;
-              if (typeof parsed.message === "string" && parsed.message.trim()) {
-                humanMessage = parsed.message.trim();
-              } else if (typeof parsed.error === "string" && parsed.error.trim()) {
-                humanMessage = parsed.error.trim();
-              }
-            } catch {
-              // Not JSON
-            }
-
-            if (!humanMessage) {
-              const xmlMatch = text.match(/<Message>([^<]+)<\/Message>/i);
-              if (xmlMatch?.[1]) {
-                humanMessage = xmlMatch[1].trim();
-              }
-            }
-          }
-
-          if (!humanMessage) {
-            switch (xhr.status) {
-              case 413:
-                humanMessage = "The file is too large and exceeds the storage upload limit (HTTP 413 Payload Too Large). Please choose a smaller file or compress it.";
-                break;
-              case 400:
-                humanMessage = "The upload request was invalid or rejected by the storage server. Please verify the file format.";
-                break;
-              case 401:
-                humanMessage = "Your session has expired. Please sign in again to upload files.";
-                break;
-              case 403:
-                humanMessage = "Upload authorization token has expired or is invalid. Please refresh the page and try again.";
-                break;
-              case 404:
-                humanMessage = "The upload storage endpoint was not found.";
-                break;
-              case 415:
-                humanMessage = "The server rejected this file format as unsupported.";
-                break;
-              case 429:
-                humanMessage = "Too many upload requests. Please wait a moment before trying again.";
-                break;
-              case 500:
-              case 502:
-              case 503:
-              case 504:
-                humanMessage = "The storage server encountered a temporary error. Please try uploading again in a few moments.";
-                break;
-              default:
-                humanMessage = `Upload failed (Server responded with HTTP status ${xhr.status}${xhr.statusText ? `: ${xhr.statusText}` : ""}).`;
-                break;
-            }
-          }
-
-          reject(new Error(humanMessage));
+          reject(new Error(extractStorageErrorMessage(xhr)));
         }
       };
 
-      xhr.onerror = () =>
+      xhr.onerror = () => {
+        cleanup();
         reject(
           new Error(
-            "Network connection error: Unable to connect to the upload storage server. Please check your internet connection."
+            "Unable to connect to the storage server. Please check your internet connection and retry."
           )
         );
-      xhr.onabort = () => reject(new Error("File upload was cancelled."));
+      };
+
+      xhr.onabort = () => {
+        cleanup();
+        reject(new DOMException("File upload was cancelled.", "AbortError"));
+      };
 
       xhr.send(file);
     });
   }
 
   /**
-   * Phase 3 Deliverable Upload: Confirm upload completion and record asset file version.
+   * Shared direct binary upload helper used by storefront banner uploads.
    */
-  async confirmFileUpload(
-    id: string,
-    payload: ConfirmFileUploadPayload
-  ): Promise<AssetFile> {
-    const res = await apiClient.post<ApiResponseEnvelope<AssetFile>>(
-      `/api/v1/assets/seller/${encodeURIComponent(id)}/files/confirm`,
-      payload
-    );
-    return res.data;
+  async uploadBinary(
+    uploadUrl: string,
+    file: File | Blob,
+    onProgress?: (percent: number) => void
+  ): Promise<void> {
+    await this.uploadFileDirect(uploadUrl, file, onProgress);
   }
 
   /**
-   * Presign media upload (thumbnail, screenshot, preview video/audio).
+   * Complete a chunked S3/R2 multipart upload on the backend.
    */
-  async presignMediaUpload(
-    id: string,
-    payload: PresignMediaUploadPayload
-  ): Promise<PresignedUploadResult> {
-    const res = await apiClient.post<ApiResponseEnvelope<PresignedUploadResult>>(
-      `/api/v1/assets/seller/${encodeURIComponent(id)}/media/presign-upload`,
-      payload
-    );
-    return res.data;
-  }
-
-  /**
-   * Confirm media upload and save showcase preview entry.
-   */
-  async confirmMediaUpload(
-    id: string,
-    payload: ConfirmMediaUploadPayload
-  ): Promise<AssetMedia> {
-    const res = await apiClient.post<ApiResponseEnvelope<AssetMedia>>(
-      `/api/v1/assets/seller/${encodeURIComponent(id)}/media/confirm`,
-      payload
-    );
-    return res.data;
-  }
-
-  /**
-   * Delete uploaded media showcase item.
-   */
-  async deleteMedia(
+  async completeMultipartUpload(
     assetId: string,
-    mediaId: string
-  ): Promise<{ id: string; deleted: boolean }> {
-    const res = await apiClient.delete<ApiResponseEnvelope<{ id: string; deleted: boolean }>>(
-      `/api/v1/assets/seller/${encodeURIComponent(assetId)}/media/${encodeURIComponent(mediaId)}`
-    );
-    return res.data;
+    payload: CompleteMultipartPayload
+  ): Promise<{ storageKey?: string }> {
+    const res = await apiClient.post<
+      ApiResponseEnvelope<{ storageKey?: string }> | { storageKey?: string }
+    >(`/v1/seller/assets/${encodeURIComponent(assetId)}/complete-multipart`, payload);
+
+    return unwrapEnvelope(res);
   }
 
   /**
-   * Fetch default licensing tiers configured in the marketplace database.
+   * One-Click Smart Upload Step 2b: Chunked parallel multipart upload for files > 100 MB.
+   * Splits payload into 10 MB - 25 MB chunks and uploads up to 3 chunks concurrently.
    */
-  async getLicenseTiers(): Promise<LicenseTierConfig[]> {
-    const res = await apiClient.get<ApiResponseEnvelope<LicenseTierConfig[]>>(
-      "/api/v1/licenses/tiers"
+  async uploadMultipartFile(options: MultipartUploadOptions): Promise<void> {
+    const {
+      assetId,
+      uploadId,
+      file,
+      multipartUrls,
+      chunkSizeBytes,
+      onProgress,
+      signal,
+    } = options;
+
+    if (multipartUrls.length === 0) {
+      throw new Error("Multipart upload could not start because no part URLs were provided.");
+    }
+
+    const normalizedTargets: MultipartUploadPartTarget[] = multipartUrls.map(
+      (entry, index) =>
+        typeof entry === "string"
+          ? { partNumber: index + 1, url: entry }
+          : { partNumber: entry.partNumber, url: entry.url }
     );
-    return res.data || [];
+
+    const totalParts = normalizedTargets.length;
+    const derivedChunkSize =
+      chunkSizeBytes ?? Math.ceil(file.size / Math.max(1, totalParts));
+    const effectiveChunkSize =
+      totalParts * clampMultipartChunkSize(derivedChunkSize) >= file.size
+        ? clampMultipartChunkSize(derivedChunkSize)
+        : Math.ceil(file.size / totalParts);
+
+    const loadedBytesByPart = new Array<number>(totalParts).fill(0);
+    const completedParts: CompletedMultipartPart[] = [];
+
+    const reportAggregateProgress = () => {
+      if (!onProgress || file.size <= 0) return;
+      const uploadedBytes = loadedBytesByPart.reduce((sum, val) => sum + val, 0);
+      const percent = Math.min(99, Math.round((uploadedBytes / file.size) * 100));
+      onProgress(percent);
+    };
+
+    let nextIndex = 0;
+
+    const runWorker = async (): Promise<void> => {
+      while (nextIndex < totalParts) {
+        if (signal?.aborted) {
+          throw new DOMException("File upload was cancelled.", "AbortError");
+        }
+
+        const currentIndex = nextIndex;
+        nextIndex += 1;
+
+        const target = normalizedTargets[currentIndex];
+        const startByte = (target.partNumber - 1) * effectiveChunkSize;
+        const endByte = Math.min(startByte + effectiveChunkSize, file.size);
+        const chunkBlob = file.slice(startByte, endByte, file.type || "application/octet-stream");
+        const chunkByteLength = chunkBlob.size;
+
+        const result = await this.uploadFileDirect(
+          target.url,
+          chunkBlob,
+          (partPercent) => {
+            loadedBytesByPart[currentIndex] = Math.round(
+              (partPercent / 100) * chunkByteLength
+            );
+            reportAggregateProgress();
+          },
+          signal
+        );
+
+        loadedBytesByPart[currentIndex] = chunkByteLength;
+        reportAggregateProgress();
+
+        completedParts.push({
+          partNumber: target.partNumber,
+          etag: result.etag || `part-${target.partNumber}`,
+        });
+      }
+    };
+
+    const concurrency = Math.min(MAX_CONCURRENT_MULTIPART_UPLOADS, totalParts);
+    const workers = Array.from({ length: concurrency }, () => runWorker());
+    await Promise.all(workers);
+
+    completedParts.sort((a, b) => a.partNumber - b.partNumber);
+
+    await this.completeMultipartUpload(assetId, {
+      uploadId,
+      parts: completedParts,
+    });
+
+    onProgress?.(100);
+  }
+
+  /**
+   * Orchestrates either single PUT or parallel multipart upload based on file size (> 100 MB) and server intent.
+   */
+  async uploadAssetWithIntent(
+    file: File,
+    intent: UploadIntentResponse,
+    onProgress?: (percent: number) => void,
+    signal?: AbortSignal
+  ): Promise<void> {
+    const shouldUseMultipart =
+      (intent.uploadStrategy === "MULTIPART" || file.size > MULTIPART_THRESHOLD_BYTES) &&
+      Array.isArray(intent.multipartUrls) &&
+      intent.multipartUrls.length > 0 &&
+      Boolean(intent.uploadId);
+
+    if (shouldUseMultipart && intent.multipartUrls && intent.uploadId) {
+      await this.uploadMultipartFile({
+        assetId: intent.assetId,
+        uploadId: intent.uploadId,
+        file,
+        multipartUrls: intent.multipartUrls,
+        onProgress,
+        signal,
+      });
+      return;
+    }
+
+    if (!intent.presignedUrl) {
+      throw new Error(
+        "Unable to start upload because the storage server did not provide a valid upload URL."
+      );
+    }
+
+    await this.uploadFileDirect(intent.presignedUrl, file, onProgress, signal);
+  }
+
+  /**
+   * Request a direct-to-storage upload URL for optional custom thumbnail or screenshot overrides.
+   */
+  async requestPreviewUploadIntent(
+    assetId: string,
+    payload: PreviewUploadIntentRequest
+  ): Promise<PreviewUploadIntentResponse> {
+    const res = await apiClient.post<
+      ApiResponseEnvelope<PreviewUploadIntentResponse> | PreviewUploadIntentResponse
+    >(`/v1/seller/assets/${encodeURIComponent(assetId)}/preview-intent`, payload);
+
+    return unwrapEnvelope(res);
+  }
+
+  /**
+   * One-Click Smart Upload Step 3: Publish the DRAFT asset with title, price, category, previews, and metadata.
+   */
+  async publishDraftAsset(
+    assetId: string,
+    payload: PublishAssetPayload
+  ): Promise<DigitalAsset> {
+    const res = await apiClient.patch<ApiResponseEnvelope<DigitalAsset> | DigitalAsset>(
+      `/v1/seller/assets/${encodeURIComponent(assetId)}`,
+      payload
+    );
+
+    return unwrapEnvelope(res);
+  }
+
+  /**
+   * Complete Asset Details Editor: Save or publish full asset metadata, descriptions, tags, tiers, and specs.
+   */
+  async updateAssetComplete(
+    assetId: string,
+    payload: CompleteAssetUpdatePayload
+  ): Promise<DigitalAsset> {
+    const res = await apiClient.patch<ApiResponseEnvelope<DigitalAsset> | DigitalAsset>(
+      `/v1/seller/assets/${encodeURIComponent(assetId)}`,
+      payload
+    );
+
+    return unwrapEnvelope(res);
   }
 
   /**

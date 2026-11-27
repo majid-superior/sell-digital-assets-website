@@ -277,3 +277,71 @@
   --color-on-error: #690005;
   --color-on-error-container: #ffdad6;
 }
+
+/* Native <progress> bar themed exclusively with centralized design tokens */
+progress.smart-upload-progress {
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  border-radius: var(--radius-full);
+  background: var(--color-surface-container-highest);
+}
+
+progress.smart-upload-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.smart-upload-progress::-webkit-progress-value {
+  background: var(--color-primary-container);
+  border-radius: var(--radius-full);
+  transition: inline-size 0.25s ease-out;
+}
+
+progress.smart-upload-progress::-moz-progress-bar {
+  background: var(--color-primary-container);
+  border-radius: var(--radius-full);
+  transition: inline-size 0.25s ease-out;
+}
+
+progress.smart-upload-progress[data-state="ready"]::-webkit-progress-value {
+  background: var(--color-secondary);
+}
+
+progress.smart-upload-progress[data-state="ready"]::-moz-progress-bar {
+  background: var(--color-secondary);
+}
+
+progress.smart-upload-progress[data-state="error"]::-webkit-progress-value {
+  background: var(--color-error);
+}
+
+progress.smart-upload-progress[data-state="error"]::-moz-progress-bar {
+  background: var(--color-error);
+}
+
+/* Native <dialog> modal scroll containment & backdrop (avoids body overflow shift) */
+dialog.smart-modal {
+  margin: auto;
+  padding: 0;
+  border: 0 solid;
+  background: transparent;
+  color: var(--color-on-surface);
+  max-width: min(42rem, calc(100dvw - 2rem));
+  width: 100%;
+}
+
+dialog.smart-modal[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.smart-modal:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.smart-modal::backdrop {
+  background: rgb(0 0 0 / 0.62);
+  backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}

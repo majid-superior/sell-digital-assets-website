@@ -41,7 +41,7 @@ describe("Dashboard Navigation Service - Seller Assets Rename", () => {
     expect(upload).toEqual({
       id: "seller-assets-upload",
       label: "Upload",
-      path: "/dashboard/seller/assets/upload/files",
+      path: "/dashboard/seller/upload",
       icon: "UploadCloud",
     });
 

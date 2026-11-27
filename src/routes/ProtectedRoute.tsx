@@ -41,7 +41,10 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
             const lower = String(r).toLowerCase();
             return lower === "seller" || lower === "analyst" || lower === "manager" || lower === "user" || lower === "store_manager" || lower === "content_uploader";
         });
-        const isStoreTeamMember = Boolean(user.parent_seller_id) || [4, 5, 6].includes(user.role_id || 0);
+        const isStoreTeamMember =
+            user.account_type === "seller_member" ||
+            Boolean(user.seller_id || user.parent_seller_id) ||
+            [4, 5, 6].includes(user.role_id || 0);
         const hasSellerIdentity = user.role_id === 2 || Boolean(user.sellerProfile);
         const hasAdminIdentity = user.role_id === 1 || normalizedUserRole === "admin" || userRolesList.includes("admin");
 
@@ -49,13 +52,14 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
             hasAdminIdentity ||
             allowedRoles.some((role) => {
                 const lower = String(role).toLowerCase();
+                if (lower === "buyer" && isStoreTeamMember) return false;
                 return lower === normalizedUserRole || userRolesList.includes(lower);
             }) ||
             (isSellerProtected && (isStoreTeamMember || hasSellerIdentity));
 
         if (!isRoleAllowed) {
-            // If role not authorized, redirect to home
-            return <Navigate to="/" replace />;
+            // Redirect store team members to their seller studio; others to home
+            return <Navigate to={isStoreTeamMember ? "/dashboard/seller/overview" : "/"} replace />;
         }
     }
 

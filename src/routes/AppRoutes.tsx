@@ -33,8 +33,13 @@ const EmptyDashboardPage = lazy(() => import("@/features/dashboard/pages/EmptyDa
 const StorefrontSetupPage = lazy(
     () => import("@/features/seller-dashboard/pages/StorefrontSetupPage.tsx")
 );
+const QuickUploadPage = lazy(
+    () => import("@/features/seller-dashboard/pages/QuickUploadPage.tsx")
+);
+const CompleteAssetDetailsPage = lazy(
+    () => import("@/features/seller-dashboard/pages/CompleteAssetDetailsPage.tsx")
+);
 const SellerAssetsPage = lazy(() => import("@/features/dashboard/pages/seller/SellerAssetsPage.tsx"));
-const SellerAssetWizardPage = lazy(() => import("@/features/dashboard/pages/seller/SellerAssetWizardPage.tsx"));
 const RolesPage = lazy(() => import("@/features/dashboard/pages/seller/RolesPage.tsx"));
 const PermissionsPage = lazy(() => import("@/features/dashboard/pages/seller/PermissionsPage.tsx"));
 const MembersPage = lazy(() => import("@/features/dashboard/pages/seller/MembersPage.tsx"));
@@ -102,14 +107,16 @@ export const AppRoutes: React.FC<AppRoutesProps> = () => {
                             <Route path="seller" element={<Navigate to="/dashboard/seller/overview" replace />} />
                             <Route path="seller/overview" element={<EmptyDashboardPage portalName="Seller Portal" customTitle="Overview" />} />
                             <Route path="seller/storefront" element={<StorefrontSetupPage />} />
-                            {/* Canonical Assets Routes */}
+                            {/* Canonical Assets & Smart Upload Routes */}
+                            <Route path="seller/upload" element={<QuickUploadPage />} />
+                            <Route path="seller/products/new" element={<QuickUploadPage />} />
                             <Route path="seller/assets" element={<Navigate to="/dashboard/seller/assets/all" replace />} />
                             <Route path="seller/assets/all" element={<SellerAssetsPage />} />
-                            <Route path="seller/assets/new" element={<SellerAssetWizardPage />} />
-                            <Route path="seller/assets/upload" element={<Navigate to="/dashboard/seller/assets/upload/files" replace />} />
-                            <Route path="seller/assets/upload/files" element={<SellerAssetWizardPage />} />
-                            <Route path="seller/assets/edit/:id" element={<SellerAssetWizardPage />} />
-                            <Route path="seller/assets/upload/licenses" element={<Navigate to="/dashboard/seller/assets/upload/files" replace />} />
+                            <Route path="seller/assets/new" element={<Navigate to="/dashboard/seller/upload" replace />} />
+                            <Route path="seller/assets/upload" element={<Navigate to="/dashboard/seller/upload" replace />} />
+                            <Route path="seller/assets/edit/:id" element={<QuickUploadPage />} />
+                            <Route path="seller/assets/complete" element={<CompleteAssetDetailsPage />} />
+                            <Route path="seller/assets/complete/:id" element={<CompleteAssetDetailsPage />} />
                             <Route path="seller/assets/bundles" element={<EmptyDashboardPage portalName="Seller Portal" customTitle="Bundles" />} />
                             <Route path="seller/assets/coupons" element={<SellerCouponsPage />} />
                             <Route path="seller/coupons" element={<Navigate to="/dashboard/seller/assets/coupons" replace />} />
@@ -117,11 +124,6 @@ export const AppRoutes: React.FC<AppRoutesProps> = () => {
                             {/* Backward Compatibility Aliases for Products Routes */}
                             <Route path="seller/products" element={<Navigate to="/dashboard/seller/assets/all" replace />} />
                             <Route path="seller/products/all" element={<Navigate to="/dashboard/seller/assets/all" replace />} />
-                            <Route path="seller/products/new" element={<Navigate to="/dashboard/seller/assets/new" replace />} />
-                            <Route path="seller/products/upload" element={<Navigate to="/dashboard/seller/assets/upload/files" replace />} />
-                            <Route path="seller/products/upload/files" element={<Navigate to="/dashboard/seller/assets/upload/files" replace />} />
-                            <Route path="seller/products/edit/:id" element={<SellerAssetWizardPage />} />
-                            <Route path="seller/products/upload/licenses" element={<Navigate to="/dashboard/seller/assets/upload/files" replace />} />
                             <Route path="seller/products/bundles" element={<Navigate to="/dashboard/seller/assets/bundles" replace />} />
                             <Route path="seller/products/coupons" element={<Navigate to="/dashboard/seller/assets/coupons" replace />} />
 
@@ -182,11 +184,13 @@ export const AppRoutes: React.FC<AppRoutesProps> = () => {
                             <Route path="overview" element={<EmptyDashboardPage portalName="Seller Portal" customTitle="Overview" />} />
                             <Route path="storefront" element={<StorefrontSetupPage />} />
                             <Route path="assets" element={<SellerAssetsPage />} />
-                            <Route path="assets/new/files" element={<SellerAssetWizardPage />} />
+                            <Route path="assets/complete" element={<CompleteAssetDetailsPage />} />
+                            <Route path="assets/complete/:id" element={<CompleteAssetDetailsPage />} />
+                            <Route path="upload" element={<QuickUploadPage />} />
+                            <Route path="products/new" element={<QuickUploadPage />} />
                             <Route path="assets/coupons" element={<SellerCouponsPage />} />
                             <Route path="coupons" element={<Navigate to="/dashboard/seller/assets/coupons" replace />} />
                             <Route path="products" element={<Navigate to="/seller/assets" replace />} />
-                            <Route path="products/new/files" element={<Navigate to="/seller/assets/new/files" replace />} />
                             <Route path="products/coupons" element={<Navigate to="/dashboard/seller/assets/coupons" replace />} />
                             <Route path="orders" element={<EmptyDashboardPage portalName="Seller Portal" customTitle="Sales" />} />
                             <Route path="reviews" element={<EmptyDashboardPage portalName="Seller Portal" customTitle="Reviews" />} />

@@ -1,6 +1,6 @@
 // src/features/dashboard/pages/seller/SellerAssetsPage.tsx
 import React, { useState, useMemo } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { assetService } from "@/services/v1/assetService.ts";
@@ -27,7 +27,15 @@ const STATUS_TABS: Array<{ id: StatusTab; label: string }> = [
 
 export const SellerAssetsPage: React.FC = () => {
     const navigate = useNavigate();
+    const location = useLocation();
     const queryClient = useQueryClient();
+
+    const completeBasePath = location.pathname.startsWith("/dashboard")
+        ? "/dashboard/seller/assets/complete"
+        : "/seller/assets/complete";
+    const uploadPath = location.pathname.startsWith("/dashboard")
+        ? "/dashboard/seller/upload"
+        : "/seller/upload";
 
     const [assetToDelete, setAssetToDelete] = useState<{ id: string; title: string } | null>(null);
     const [replyingAsset, setReplyingAsset] = useState<DigitalAsset | null>(null);
@@ -218,15 +226,26 @@ export const SellerAssetsPage: React.FC = () => {
                     </p>
                 </div>
 
-                <Button
-                    variant="primary"
-                    size="md"
-                    onClick={() => navigate("/dashboard/seller/assets/upload/files")}
-                    leftIcon={<Icons.Plus size={16} />}
-                    className="cursor-pointer shrink-0"
-                >
-                    Create New Asset
-                </Button>
+                <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    <Button
+                        variant="outline"
+                        size="md"
+                        onClick={() => navigate(completeBasePath)}
+                        leftIcon={<Icons.FileText size={16} />}
+                        className="cursor-pointer shrink-0"
+                    >
+                        Complete Asset Info
+                    </Button>
+                    <Button
+                        variant="primary"
+                        size="md"
+                        onClick={() => navigate(uploadPath)}
+                        leftIcon={<Icons.Plus size={16} />}
+                        className="cursor-pointer shrink-0"
+                    >
+                        Create New Asset
+                    </Button>
+                </div>
             </div>
 
             {/* Performance Stats Cards */}
@@ -479,8 +498,20 @@ export const SellerAssetsPage: React.FC = () => {
                                                     <Button
                                                         variant="outline"
                                                         size="sm"
+                                                        onClick={() => navigate(`${completeBasePath}/${item.id}`)}
+                                                        title="Complete All Asset Information"
+                                                        aria-label={`Complete all information for ${item.title}`}
+                                                        className="px-2 py-1 text-xs cursor-pointer text-foreground hover:text-primary"
+                                                    >
+                                                        <Icons.FileText size={13} className="mr-1" />
+                                                        <span>Complete</span>
+                                                    </Button>
+
+                                                    <Button
+                                                        variant="outline"
+                                                        size="sm"
                                                         onClick={() => navigate(`/dashboard/seller/assets/edit/${item.id}`)}
-                                                        title="Edit Asset"
+                                                        title="Quick Edit Asset"
                                                         className="p-1.5 cursor-pointer text-foreground hover:text-primary"
                                                     >
                                                         <Icons.Edit size={14} />
@@ -564,7 +595,7 @@ export const SellerAssetsPage: React.FC = () => {
                                 <Button
                                     variant="primary"
                                     size="md"
-                                    onClick={() => navigate("/dashboard/seller/assets/upload/files")}
+                                    onClick={() => navigate("/dashboard/seller/upload")}
                                     className="cursor-pointer"
                                 >
                                     Create First Asset

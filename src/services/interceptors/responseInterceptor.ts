@@ -51,6 +51,11 @@ export class ApiError extends Error {
       resolvedMessage = "The server is temporarily unavailable. Please try again shortly.";
     }
 
+    if (/^Route\s+(GET|POST|PUT|PATCH|DELETE|OPTIONS)\s+\S+\s+not found$/i.test(resolvedMessage)) {
+      resolvedMessage =
+        "The requested service endpoint could not be reached. Please refresh the page or try again shortly.";
+    }
+
     if (!resolvedMessage) {
       switch (status) {
         case 400:
