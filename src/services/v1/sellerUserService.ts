@@ -12,7 +12,7 @@ import type {
 export interface CreateTeamMemberPayload {
   name: string;
   email: string;
-  password: string;
+  password?: string;
   roleId?: number;
   role?: string;
   allowedPermissions?: string[];

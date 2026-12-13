@@ -52,16 +52,22 @@ export function getUserPortalAccess(user: User | null, currentPath = ""): UserPo
         rolesSet.has("analyst") ||
         [4, 5, 6].includes(user.role_id || 0) ||
         Boolean(user.seller_id || user.parent_seller_id);
+    const hasAvailableStores = (user.available_stores?.length ?? 0) > 0;
+    const hasMainAccount =
+        user.has_main_account !== undefined
+            ? Boolean(user.has_main_account)
+            : !isStoreTeam;
     const isSeller =
         isAdmin ||
         rolesSet.has("seller") ||
         user.role_id === 2 ||
         Boolean(user.sellerProfile) ||
-        isStoreTeam;
+        isStoreTeam ||
+        hasAvailableStores;
 
-    // Store team members live in seller_members bound strictly to their seller's store (Seller Portal only).
-    // Main platform users live in users: every main user has Buyer capabilities, while Sellers & Admins have both portals.
-    const canAccessBuyer = isAdmin || !isStoreTeam;
+    // Pure store team members (has_main_account === false) are bound strictly to Seller Portal(s).
+    // Main platform users have Buyer capabilities AND Seller capabilities whenever they own or belong to a store.
+    const canAccessBuyer = isAdmin || hasMainAccount;
     const canAccessSeller = isAdmin || isSeller;
     const hasBothRoles = canAccessSeller && canAccessBuyer;
 

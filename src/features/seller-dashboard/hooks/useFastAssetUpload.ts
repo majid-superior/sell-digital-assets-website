@@ -1188,10 +1188,20 @@ export function useFastAssetUpload(
         queryClient.invalidateQueries({ queryKey: queryKeys.assets.all }),
       ]);
       setStatus("READY");
-      setStatusAnnouncement(`"${publishedAsset.title}" has been published.`);
-      toast.success("Asset Published!", {
-        description: `"${publishedAsset.title}" is now live in your seller catalog.`,
-      });
+      const isPendingApproval = publishedAsset.status === "pending";
+      setStatusAnnouncement(
+        isPendingApproval
+          ? `"${publishedAsset.title}" has been submitted for admin approval.`
+          : `"${publishedAsset.title}" has been published.`
+      );
+      toast.success(
+        isPendingApproval ? "Asset Submitted for Review!" : "Asset Published!",
+        {
+          description: isPendingApproval
+            ? `"${publishedAsset.title}" has been sent to administrators for approval.`
+            : `"${publishedAsset.title}" is now live in your seller catalog.`,
+        }
+      );
       onPublishSuccess?.(publishedAsset);
     },
     onError: (err) => {

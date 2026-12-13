@@ -98,6 +98,10 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
         }
 
         setIsNotifOpen(false);
+        if (item.type === "store_invitation_accepted" || item.type === "store_invitation_declined") {
+            void navigate("/dashboard/seller/users/members");
+            return;
+        }
         const assetId = typeof item.data?.assetId === "string" ? item.data.assetId : null;
         if (assetId) {
             if (item.type === "asset_needs_update" || item.type === "asset_rejected") {
@@ -110,6 +114,13 @@ export const DashboardHeader: React.FC<DashboardHeaderProps> = ({
 
     const renderNotifBadgeIcon = (type: string) => {
         switch (type) {
+            case "store_invitation":
+            case "store_invitation_accepted":
+                return (
+                    <div className="w-8 h-8 rounded-lg bg-primary/15 text-primary flex items-center justify-center shrink-0">
+                        <Icons.Store size={16} aria-hidden="true" />
+                    </div>
+                );
             case "asset_approved":
                 return (
                     <div className="w-8 h-8 rounded-lg bg-primary/15 text-primary flex items-center justify-center shrink-0">

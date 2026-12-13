@@ -26,7 +26,12 @@ import { getHumanErrorMessage } from "@/utils/errors.ts";
 const addMemberSchema = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(100, "Name is too long"),
   email: z.string().trim().email("Please enter a valid email address"),
-  password: z.string().min(4, "Password must be at least 4 characters").max(128),
+  password: z
+    .string()
+    .min(4, "Password must be at least 4 characters")
+    .max(128)
+    .optional()
+    .or(z.literal("")),
   roleId: z.number({ message: "Please select an authorized store role" }).int().positive(),
 });
 
@@ -108,9 +113,30 @@ export const MembersPage: React.FC = () => {
   const addMutation = useMutation({
     mutationFn: (payload: CreateTeamMemberPayload) => sellerUserService.createTeamMember(payload),
     onSuccess: (newMember) => {
-      toast.success("Team member added", {
-        description: `${newMember.name} has been successfully added to your store team.`,
-      });
+      if (newMember.status === "pending") {
+        toast.success("Store Invitation Sent", {
+          description: newMember.invite_sent
+            ? `Invitation emailed to ${newMember.email} and delivered to their dashboard.`
+            : newMember.invite_url
+              ? `${newMember.email} received an in-app store invitation. You can also copy the direct invite link.`
+              : `Invitation delivered to ${newMember.email}'s dashboard.`,
+          ...(newMember.invite_url
+            ? {
+                action: {
+                  label: "Copy Link",
+                  onClick: () => {
+                    void navigator.clipboard.writeText(newMember.invite_url!);
+                    toast.success("Invite link copied to clipboard");
+                  },
+                },
+              }
+            : {}),
+        });
+      } else {
+        toast.success("Team member added", {
+          description: `${newMember.name} has been successfully added to your store team.`,
+        });
+      }
       void queryClient.invalidateQueries({ queryKey: queryKeys.sellerUsers.all });
       handleCloseAddModal();
     },
@@ -257,7 +283,7 @@ export const MembersPage: React.FC = () => {
     const payload = {
       name: addName.trim(),
       email: addEmail.trim(),
-      password: addPassword,
+      password: addPassword.trim() ? addPassword : "",
       roleId: effectiveAddRoleId ?? undefined,
     };
 
@@ -270,7 +296,14 @@ export const MembersPage: React.FC = () => {
       return;
     }
 
-    addMutation.mutate(validation.data);
+    const cleanData: CreateTeamMemberPayload = {
+      name: validation.data.name,
+      email: validation.data.email,
+      roleId: validation.data.roleId,
+      ...(validation.data.password ? { password: validation.data.password } : {}),
+    };
+
+    addMutation.mutate(cleanData);
   };
 
   // Handle Edit Member Submission
@@ -353,6 +386,14 @@ export const MembersPage: React.FC = () => {
         <Badge variant="success" size="sm" className="gap-1.5">
           <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
           Active
+        </Badge>
+      );
+    }
+    if (normalized === "pending") {
+      return (
+        <Badge variant="warning" size="sm" className="gap-1.5">
+          <span className="w-1.5 h-1.5 rounded-full bg-amber-500 animate-pulse" />
+          Invite Pending
         </Badge>
       );
     }
@@ -532,6 +573,7 @@ export const MembersPage: React.FC = () => {
               >
                 <option value="all">All Statuses</option>
                 <option value="active">Active</option>
+                <option value="pending">Invite Pending</option>
                 <option value="suspended">Suspended</option>
               </select>
             </div>
@@ -838,7 +880,9 @@ export const MembersPage: React.FC = () => {
             </Label>
             <Input
               id="add-name"
+              name="name"
               type="text"
+              autoComplete="name"
               value={addName}
               onChange={(e) => setAddName(e.target.value)}
               placeholder="e.g. Alex Morgan"
@@ -854,7 +898,12 @@ export const MembersPage: React.FC = () => {
             </Label>
             <Input
               id="add-email"
+              name="email"
               type="email"
+              autoComplete="email"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               value={addEmail}
               onChange={(e) => setAddEmail(e.target.value)}
               placeholder="alex.morgan@example.com"
@@ -863,29 +912,36 @@ export const MembersPage: React.FC = () => {
             />
           </div>
 
-          {/* Temporary Password */}
+          {/* Optional Initial Password */}
           <div className="space-y-1.5">
             <Label htmlFor="add-password" className="text-xs font-medium">
-              Temporary Password
+              Initial Password (Optional)
             </Label>
+            <p id="add-password-hint" className="text-[11px] text-on-surface-variant leading-relaxed">
+              Existing AssetDrop users keep their own account password and receive a store invitation.
+              Leave blank to send an invitation link where new members set their own password.
+            </p>
             <div className="relative">
               <Input
                 id="add-password"
+                name="password"
                 type={showAddPassword ? "text" : "password"}
+                autoComplete="new-password"
+                aria-describedby="add-password-hint"
                 value={addPassword}
                 onChange={(e) => setAddPassword(e.target.value)}
-                placeholder="At least 4 characters"
-                required
+                placeholder="Optional — leave blank to invite via link"
                 disabled={addMutation.isPending}
                 className="pr-10"
               />
               <button
                 type="button"
+                aria-pressed={showAddPassword}
                 onClick={() => setShowAddPassword(!showAddPassword)}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-on-surface-variant/60 hover:text-on-surface cursor-pointer"
                 aria-label={showAddPassword ? "Hide password" : "Show password"}
               >
-                {showAddPassword ? <Icons.EyeOff size={16} /> : <Icons.Eye size={16} />}
+                {showAddPassword ? <Icons.EyeOff size={16} aria-hidden="true" /> : <Icons.Eye size={16} aria-hidden="true" />}
               </button>
             </div>
           </div>

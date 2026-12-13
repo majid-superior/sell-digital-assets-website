@@ -21,6 +21,14 @@ export const queryKeys = {
         featured: () => [...queryKeys.assets.all, "featured"] as const,
         curated: (categorySlug?: string) =>
             [...queryKeys.assets.all, "curated", categorySlug || "all"] as const,
+        topWeeklyDownloads: (limit = 6) =>
+            [...queryKeys.assets.all, "top-weekly-downloads", limit] as const,
+        marketplaceStats: () =>
+            [...queryKeys.assets.all, "marketplace-stats"] as const,
+        featuredCreators: (limit = 4) =>
+            [...queryKeys.assets.all, "featured-creators", limit] as const,
+        licenseTiers: () =>
+            [...queryKeys.assets.all, "license-tiers"] as const,
         bySeller: (sellerId: string) =>
             [...queryKeys.assets.all, "seller", sellerId] as const,
         sellerLists: () => [...queryKeys.assets.all, "seller-list"] as const,
@@ -73,6 +81,22 @@ export const queryKeys = {
         sellerList: (params: Record<string, string | number | boolean | undefined> = {}) =>
             [...queryKeys.coupons.all, "sellerList", params] as const,
         detail: (id: string) => [...queryKeys.coupons.all, "detail", id] as const,
+    },
+    payments: {
+        all: ["payments"] as const,
+        providers: () => [...queryKeys.payments.all, "providers"] as const,
+        buyerOrders: (params: Record<string, string | number | boolean | undefined> = {}) =>
+            [...queryKeys.payments.all, "buyerOrders", params] as const,
+        buyerTransactions: (params: Record<string, string | number | boolean | undefined> = {}) =>
+            [...queryKeys.payments.all, "buyerTransactions", params] as const,
+        buyerRefunds: (params: Record<string, string | number | boolean | undefined> = {}) =>
+            [...queryKeys.payments.all, "buyerRefunds", params] as const,
+        sellerSummary: () => [...queryKeys.payments.all, "sellerSummary"] as const,
+        sellerSales: (params: Record<string, string | number | boolean | undefined> = {}) =>
+            [...queryKeys.payments.all, "sellerSales", params] as const,
+        sellerPayoutProfile: () => [...queryKeys.payments.all, "sellerPayoutProfile"] as const,
+        sellerPayouts: (params: Record<string, string | number | boolean | undefined> = {}) =>
+            [...queryKeys.payments.all, "sellerPayouts", params] as const,
     },
 } as const;
 

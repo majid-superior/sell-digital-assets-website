@@ -574,12 +574,17 @@ const AssetCompleteEditorWorkspace: React.FC<AssetCompleteEditorWorkspaceProps> 
         queryClient.invalidateQueries({ queryKey: queryKeys.assets.all }),
         queryClient.invalidateQueries({ queryKey: ["seller", "assets"] }),
       ]);
+      const isPendingApproval = updatedAsset.status === "pending";
       toast.success(
-        vars.desiredStatus === "published"
+        isPendingApproval
+          ? "Asset Submitted for Admin Review!"
+          : vars.desiredStatus === "published"
           ? "Complete Asset Information Published!"
           : "Draft Asset Information Saved",
         {
-          description: `"${updatedAsset.title}" has been updated with all product details.`,
+          description: isPendingApproval
+            ? `"${updatedAsset.title}" has been submitted and is awaiting administrator approval.`
+            : `"${updatedAsset.title}" has been updated with all product details.`,
         }
       );
       onSaved(updatedAsset);

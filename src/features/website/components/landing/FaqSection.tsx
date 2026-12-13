@@ -12,39 +12,39 @@ interface FaqItem {
 
 const FAQ_ITEMS: FaqItem[] = [
   {
-    id: "faq-ai-studio",
-    topic: "AI Studio",
-    question: "How does AI Studio work, and are generated assets commercially safe?",
+    id: "faq-licensing",
+    topic: "Licensing",
+    question: "What is the difference between Personal, Commercial, and Extended licenses?",
     answer:
-      "All AI-generated models, backgrounds, and vectors generated through our AI Studio pipeline are ethically trained exclusively on model-released and licensed stock collections. Every generated asset includes commercial indemnity and can be used across digital ads, packaging, broadcast video, and SaaS interfaces without copyright disputes.",
+      "A Personal license covers non-commercial and personal projects. A Commercial license allows use in client work, websites, marketing, and commercial products. An Extended license adds rights for end-products distributed for resale, SaaS products, or high-volume commercial distribution. Exact tier terms are shown on every asset page before checkout.",
+  },
+  {
+    id: "faq-downloads",
+    topic: "Downloads",
+    question: "How do I access my purchased assets and license keys?",
+    answer:
+      "Immediately after checkout, your files and license details become available in your account Dashboard. You can re-download purchased versions anytime from your Download History without paying again.",
+  },
+  {
+    id: "faq-formats",
+    topic: "Formats & Quality",
+    question: "What file formats and quality standards do assets follow?",
+    answer:
+      "Every creator submission goes through quality review before publishing. Depending on the category, packages include production-ready source files such as Figma/UI kits, code templates, Blender/Unity 3D assets, high-resolution graphics, video, audio, or documentation—clearly listed in each asset's technical specifications.",
   },
   {
     id: "faq-free-assets",
     topic: "Free Assets",
-    question: "How do I claim my 10 free assets, and what is included in the trial?",
+    question: "How do free digital assets work?",
     answer:
-      "When you create a new account, you instantly receive 10 complimentary asset credits. You can redeem these for any high-resolution photo, vector, or design template across our curated catalog. Unused credits remain active for 30 days, and all deliverables downloaded during your trial come with perpetual royalty-free commercial rights.",
+      "Select creators publish free assets so you can test quality before purchasing paid packs. Simply sign in to download any free asset; each download still includes clear license terms listed on the asset page.",
   },
   {
-    id: "faq-plans",
-    topic: "Creative Cloud Plans",
-    question: "How do subscription plans work, and can I roll over unused credits?",
+    id: "faq-selling",
+    topic: "Creators",
+    question: "How can I sell my own digital assets on the marketplace?",
     answer:
-      "Yes! All active monthly and annual plans feature automatic credit rollover. Unused credits roll over to the next billing cycle as long as your subscription remains active (up to 12 months). Additionally, teams can pool credits across multiple seats with centralized license management.",
-  },
-  {
-    id: "faq-licensing",
-    topic: "Licensing & Rights",
-    question: "What is the difference between Standard and Extended commercial licenses?",
-    answer:
-      "A Standard License grants unlimited web views, digital advertising, packaging under 500,000 units, and internal business use. An Extended License removes reproduction caps, permits integration into items for resale (such as print-on-demand merchandise or app templates), and includes $250,000 in comprehensive legal indemnification.",
-  },
-  {
-    id: "faq-deliverables",
-    topic: "Deliverables & Formats",
-    question: "What source file formats and resolutions are provided with downloads?",
-    answer:
-      "Every asset deliverable includes uncompressed production packages: layered Adobe Photoshop (PSD), vector Illustrator (AI/EPS/SVG), high-bitrate ProRes or MP4 4K video footage, or PBR-textured Blender/GLB/FBX files for 3D assets.",
+      "Sign up or visit our Become a Creator page to activate your Seller Studio. From there you can upload digital packages, configure Personal, Commercial, and Extended pricing tiers, customize your public storefront, and track downloads and payouts in real time.",
   },
 ];
 
@@ -61,7 +61,7 @@ export const FaqSection: React.FC = () => {
           Frequently Asked Questions
         </h2>
         <p className="text-xs sm:text-sm text-on-surface-variant">
-          Everything you need to know about stock licensing, AI Studio, and creative subscription plans.
+          Everything you need to know about licensing, instant downloads, file quality, and selling on our marketplace.
         </p>
       </div>
 
@@ -72,7 +72,7 @@ export const FaqSection: React.FC = () => {
             key={item.id}
             name="landing-faq"
             open={index === 0}
-            className="group rounded-2xl bg-surface border border-outline-variant/30 hover:border-outline-variant/60 transition-all shadow-2xs open:shadow-md open:border-primary/40 overflow-hidden"
+            className="group rounded-2xl bg-surface border border-outline-variant/30 hover:border-outline-variant/60 transition-colors duration-150 shadow-2xs open:shadow-md open:border-primary/40 overflow-hidden"
           >
             <summary className="flex items-center justify-between p-4 sm:p-5 text-sm sm:text-base font-bold text-on-surface cursor-pointer select-none list-none group-open:text-primary transition-colors">
               <span className="flex items-center gap-3 pr-4">

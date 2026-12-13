@@ -6,7 +6,14 @@ import {
     type SignUpCredentials,
     type AuthResponse,
 } from "@/features/auth/types.ts";
-import type { User, UserRole } from "@/types/user.ts";
+import type {
+    User,
+    UserRole,
+    AvailableStoreWorkspace,
+    PendingStoreInvite,
+    InvitationVerificationDetails,
+    AcceptInvitationResult,
+} from "@/types/user.ts";
 
 const TOKEN_KEY = "auth_token";
 const REFRESH_TOKEN_KEY = "auth_refresh_token";
@@ -19,6 +26,7 @@ class AuthService {
      */
     normalizeUser(user: Partial<User> & {
         name?: string;
+        display_name?: string;
         role?: string;
         roles?: string[];
         role_id?: number;
@@ -30,13 +38,24 @@ class AuthService {
         parentSellerId?: string | null;
         storefront_id?: string | null;
         store_title?: string | null;
+        has_main_account?: boolean;
+        principal_user_id?: string | null;
+        main_account_role?: string | null;
+        active_store_id?: string | null;
+        available_stores?: AvailableStoreWorkspace[];
+        pending_invites?: PendingStoreInvite[];
         allowed_permissions?: string[];
         allowedPermissions?: string[];
         permissions?: string[];
     }): User {
-        const displayName = user.displayName || user.name || user.email?.split("@")[0] || "User";
+        const displayName =
+            user.displayName ||
+            user.display_name ||
+            user.name ||
+            user.email?.split("@")[0] ||
+            "User";
         const url = typeof user.url === "string" ? user.url.trim().toLowerCase() : "";
-        
+
         let role: UserRole = "buyer";
         const rawRole = (user.role || "").toLowerCase().trim();
         const roleId = user.role_id;
@@ -74,19 +93,35 @@ class AuthService {
             Boolean(sellerId);
 
         const accountType: "user" | "seller_member" = isStoreTeam ? "seller_member" : "user";
+        const availableStores = Array.isArray(user.available_stores) ? user.available_stores : [];
+        const pendingInvites = Array.isArray(user.pending_invites) ? user.pending_invites : [];
+        const hasMainAccount =
+            user.has_main_account !== undefined
+                ? Boolean(user.has_main_account)
+                : accountType === "user";
 
-        const rolesList: string[] = Array.isArray(user.roles) && user.roles.length > 0
-            ? user.roles
-            : role === "seller"
-            ? ["seller", "buyer"]
-            : role === "admin"
-            ? ["admin", "seller", "buyer"]
-            : isStoreTeam
-            ? [role, "seller"]
-            : [role];
+        const rolesSet = new Set<string>(
+            Array.isArray(user.roles) && user.roles.length > 0 ? user.roles : [role]
+        );
+        if (role === "seller" || availableStores.length > 0 || isStoreTeam) {
+            rolesSet.add("seller");
+        }
+        if (role === "admin") {
+            rolesSet.add("admin");
+            rolesSet.add("seller");
+            rolesSet.add("buyer");
+        }
+        if (hasMainAccount) {
+            rolesSet.add("buyer");
+        }
 
         const allowedPerms: string[] = user.allowed_permissions || user.allowedPermissions || [];
         const permissions: string[] = user.permissions || allowedPerms;
+
+        const resolvedActiveStoreId =
+            user.active_store_id !== undefined
+                ? user.active_store_id
+                : sellerId || (role === "seller" || role === "admin" ? String(user.id || "") : null);
 
         return {
             id: String(user.id || ""),
@@ -95,13 +130,21 @@ class AuthService {
             displayName,
             name: user.name || displayName,
             role,
-            roles: rolesList,
+            roles: Array.from(rolesSet),
             role_id: roleId,
             account_type: accountType,
             seller_id: sellerId,
             parent_seller_id: sellerId,
             storefront_id: user.storefront_id ?? null,
             store_title: user.store_title ?? null,
+            has_main_account: hasMainAccount,
+            principal_user_id:
+                user.principal_user_id ?? (accountType === "user" ? String(user.id || "") : null),
+            main_account_role:
+                user.main_account_role ?? (accountType === "user" ? role : null),
+            active_store_id: resolvedActiveStoreId,
+            available_stores: availableStores,
+            pending_invites: pendingInvites,
             allowed_permissions: allowedPerms,
             permissions,
             avatarUrl: user.avatarUrl,
@@ -115,7 +158,6 @@ class AuthService {
 
     /**
      * Submit sign in request to backend endpoint /api/v1/auth/signin.
-     * Pure production implementation communicating directly with the backend API.
      */
     async signIn(credentials: SignInCredentials): Promise<AuthResponse> {
         try {
@@ -176,7 +218,6 @@ class AuthService {
                 user: normalizedUser,
             };
 
-            // Save new user session
             this.saveSession(token, normalizedUser, false, refreshToken);
             return authResponse;
         } catch (error: unknown) {
@@ -196,6 +237,163 @@ class AuthService {
         const storage = localStorage.getItem(TOKEN_KEY) ? localStorage : sessionStorage;
         storage.setItem(USER_KEY, JSON.stringify(user));
         return user;
+    }
+
+    /**
+     * Switch active store context without re-authenticating.
+     */
+    async switchStore(payload: {
+        targetSellerId?: string | null;
+        mode?: "personal" | "store";
+    }): Promise<User> {
+        const response = await apiClient.post<{
+            user?: User;
+            data?: { user?: User; tokens?: { accessToken?: string; refreshToken?: string } };
+            token?: string;
+            refreshToken?: string;
+            tokens?: { accessToken?: string; refreshToken?: string };
+        }>("/api/v1/auth/switch-store", payload);
+
+        const rawUser = response?.user || response?.data?.user;
+        const newToken =
+            response?.token ||
+            response?.tokens?.accessToken ||
+            response?.data?.tokens?.accessToken;
+        const newRefreshToken =
+            response?.refreshToken ||
+            response?.tokens?.refreshToken ||
+            response?.data?.tokens?.refreshToken ||
+            this.getStoredRefreshToken() ||
+            undefined;
+
+        if (!rawUser || !newToken) {
+            throw new Error("Unable to switch store workspace right now. Please try again.");
+        }
+
+        const normalizedUser = this.normalizeUser(rawUser);
+        const isRemembered = Boolean(
+            localStorage.getItem(TOKEN_KEY) || localStorage.getItem(REFRESH_TOKEN_KEY)
+        );
+        this.saveSession(newToken, normalizedUser, isRemembered, newRefreshToken);
+
+        if (typeof window !== "undefined") {
+            window.dispatchEvent(
+                new CustomEvent("auth:token-refreshed", {
+                    detail: { token: newToken, user: normalizedUser },
+                })
+            );
+        }
+
+        return normalizedUser;
+    }
+
+    /**
+     * Verify a store invitation link token.
+     */
+    async verifyInvitationToken(token: string): Promise<InvitationVerificationDetails> {
+        const response = await apiClient.get<
+            InvitationVerificationDetails | { data: InvitationVerificationDetails }
+        >(`/api/v1/auth/invitations/verify?token=${encodeURIComponent(token)}`);
+        if (response && typeof response === "object" && "data" in response && response.data) {
+            return response.data;
+        }
+        return response as InvitationVerificationDetails;
+    }
+
+    /**
+     * Accept a store invitation via email token.
+     */
+    async acceptInvitationByToken(payload: {
+        token: string;
+        password?: string;
+        name?: string;
+    }): Promise<AcceptInvitationResult> {
+        const response = await apiClient.post<{
+            data?: AcceptInvitationResult;
+            user?: User;
+            token?: string;
+            refreshToken?: string;
+            tokens?: { accessToken?: string; refreshToken?: string };
+        }>("/api/v1/auth/invitations/accept-token", payload);
+
+        const resultData: AcceptInvitationResult = response?.data || {
+            accepted: true,
+            autoSignedIn: Boolean(response?.token || response?.tokens?.accessToken),
+            hasMainAccount: false,
+            email: "",
+            storeTitle: "Seller Store",
+        };
+
+        const newToken = response?.token || response?.tokens?.accessToken;
+        const newRefreshToken = response?.refreshToken || response?.tokens?.refreshToken;
+        const rawUser = response?.user || resultData.user;
+
+        if (newToken && rawUser) {
+            const normalizedUser = this.normalizeUser(rawUser);
+            this.saveSession(newToken, normalizedUser, true, newRefreshToken);
+            if (typeof window !== "undefined") {
+                window.dispatchEvent(
+                    new CustomEvent("auth:token-refreshed", {
+                        detail: { token: newToken, user: normalizedUser },
+                    })
+                );
+            }
+            return {
+                ...resultData,
+                autoSignedIn: true,
+                user: normalizedUser,
+                token: newToken,
+                refreshToken: newRefreshToken,
+            };
+        }
+
+        return resultData;
+    }
+
+    /**
+     * Accept or decline an in-app pending store invitation.
+     */
+    async respondToInvitation(
+        memberId: string,
+        action: "accept" | "decline"
+    ): Promise<{
+        action: "accept" | "decline";
+        acceptedStoreSellerId?: string;
+        storeTitle?: string;
+        user: User;
+    }> {
+        const response = await apiClient.post<{
+            data?: {
+                action: "accept" | "decline";
+                acceptedStoreSellerId?: string;
+                storeTitle?: string;
+                user?: User;
+            };
+            user?: User;
+        }>(`/api/v1/auth/invitations/${encodeURIComponent(memberId)}/respond`, { action });
+
+        const rawUser = response?.user || response?.data?.user;
+        const normalizedUser = rawUser
+            ? this.normalizeUser(rawUser)
+            : await this.getCurrentUser();
+
+        const storage = localStorage.getItem(TOKEN_KEY) ? localStorage : sessionStorage;
+        storage.setItem(USER_KEY, JSON.stringify(normalizedUser));
+        const activeToken = this.getStoredToken();
+        if (typeof window !== "undefined" && activeToken) {
+            window.dispatchEvent(
+                new CustomEvent("auth:token-refreshed", {
+                    detail: { token: activeToken, user: normalizedUser },
+                })
+            );
+        }
+
+        return {
+            action: response?.data?.action || action,
+            acceptedStoreSellerId: response?.data?.acceptedStoreSellerId,
+            storeTitle: response?.data?.storeTitle,
+            user: normalizedUser,
+        };
     }
 
     /**
@@ -310,7 +508,6 @@ class AuthService {
         if (typeof window === "undefined") return;
         try {
             const storage = rememberMe ? localStorage : sessionStorage;
-            // Clean both before setting to prevent conflicts
             this.clearSession();
             storage.setItem(TOKEN_KEY, token);
             storage.setItem(USER_KEY, JSON.stringify(user));
@@ -399,7 +596,6 @@ class AuthService {
 
     /**
      * Refresh the active session using the stored refresh token.
-     * Includes mutex locking to prevent concurrent refresh requests, race conditions, and duplicate logouts.
      */
     async refreshSession(options?: { signal?: AbortSignal }): Promise<AuthResponse | null> {
         if (this.refreshPromise) {
@@ -448,7 +644,6 @@ class AuthService {
                 }
                 return null;
             } catch (error: unknown) {
-                // ONLY clear session if server actively rejected token with 401 or 403
                 if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
                     this.clearSession();
                     if (typeof window !== "undefined") {

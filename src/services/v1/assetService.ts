@@ -68,6 +68,35 @@ export interface SellerAssetListResponse {
   };
 }
 
+export interface PublicLicenseTier {
+  tier_type: "personal" | "commercial" | "extended";
+  name: string;
+  default_price: number;
+  description: string | null;
+  license_terms_summary: string;
+  max_activations: number;
+  display_order: number;
+}
+
+export interface FeaturedCreator {
+  id: string;
+  sellerId: string;
+  url: string;
+  title: string;
+  description: string;
+  bannerUrl: string | null;
+  creatorName: string;
+  publishedAssetCount: number;
+  totalDownloads: number;
+}
+
+export interface MarketplaceStats {
+  publishedAssets: number;
+  activeCreators: number;
+  totalDownloads: number;
+  activeCategories: number;
+}
+
 export interface CategoryTaxonomyNode {
   id: number;
   name: string;
@@ -283,6 +312,98 @@ class AssetService {
     const res = await apiClient.get<ApiResponseEnvelope<DigitalAsset[]> | DigitalAsset[]>(
       "/api/v1/assets/curated",
       { params }
+    );
+
+    if (!Array.isArray(res) && "data" in res && res.data) {
+      return res.data;
+    }
+    return Array.isArray(res) ? res : [];
+  }
+
+  /**
+   * Retrieve active public license tiers (Personal, Commercial, Extended).
+   */
+  async getLicenseTiers(signal?: AbortSignal): Promise<PublicLicenseTier[]> {
+    const res = await apiClient.get<
+      ApiResponseEnvelope<PublicLicenseTier[]> | PublicLicenseTier[]
+    >("/api/v1/assets/tiers", { signal });
+
+    const items =
+      res && typeof res === "object" && "data" in res && Array.isArray(res.data)
+        ? res.data
+        : Array.isArray(res)
+          ? res
+          : [];
+
+    return items
+      .map((tier) => ({
+        tier_type: tier.tier_type,
+        name: tier.name,
+        default_price: Number(tier.default_price) || 0,
+        description: tier.description ?? null,
+        license_terms_summary: tier.license_terms_summary || "",
+        max_activations: Number(tier.max_activations) || 1,
+        display_order: Number(tier.display_order) || 0,
+      }))
+      .sort((a, b) => a.display_order - b.display_order);
+  }
+
+  /**
+   * Retrieve featured public creator storefronts ranked by downloads and published inventory.
+   */
+  async getFeaturedCreators(limit = 4, signal?: AbortSignal): Promise<FeaturedCreator[]> {
+    const res = await apiClient.get<
+      ApiResponseEnvelope<FeaturedCreator[]> | FeaturedCreator[]
+    >("/api/v1/catalog/storefronts/featured", { params: { limit }, signal });
+
+    const items =
+      res && typeof res === "object" && "data" in res && Array.isArray(res.data)
+        ? res.data
+        : Array.isArray(res)
+          ? res
+          : [];
+
+    return items.map((item) => ({
+      id: item.id,
+      sellerId: item.sellerId,
+      url: item.url,
+      title: item.title,
+      description: item.description ?? "",
+      bannerUrl: item.bannerUrl || null,
+      creatorName: item.creatorName,
+      publishedAssetCount: Number(item.publishedAssetCount) || 0,
+      totalDownloads: Number(item.totalDownloads) || 0,
+    }));
+  }
+
+  /**
+   * Retrieve live public aggregate marketplace metrics.
+   */
+  async getMarketplaceStats(signal?: AbortSignal): Promise<MarketplaceStats> {
+    const res = await apiClient.get<
+      ApiResponseEnvelope<MarketplaceStats> | MarketplaceStats
+    >("/api/v1/assets/marketplace-stats", { signal });
+
+    const data =
+      res && typeof res === "object" && "data" in res && res.data
+        ? res.data
+        : (res as MarketplaceStats);
+
+    return {
+      publishedAssets: Number(data?.publishedAssets ?? 0),
+      activeCreators: Number(data?.activeCreators ?? 0),
+      totalDownloads: Number(data?.totalDownloads ?? 0),
+      activeCategories: Number(data?.activeCategories ?? 0),
+    };
+  }
+
+  /**
+   * Retrieve top downloaded published assets across all categories over the last 7 days.
+   */
+  async getTopWeeklyDownloads(limit = 6, signal?: AbortSignal): Promise<DigitalAsset[]> {
+    const res = await apiClient.get<ApiResponseEnvelope<DigitalAsset[]> | DigitalAsset[]>(
+      "/api/v1/assets/top-weekly-downloads",
+      { params: { limit }, signal }
     );
 
     if (!Array.isArray(res) && "data" in res && res.data) {

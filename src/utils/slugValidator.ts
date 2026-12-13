@@ -7,6 +7,7 @@ export const RESERVED_STOREFRONT_URLS = new Set([
   "asset",
   "assets",
   "auth",
+  "become-a-creator",
   "buyer",
   "careers",
   "cart",

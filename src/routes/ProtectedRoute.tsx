@@ -45,14 +45,20 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({
             user.account_type === "seller_member" ||
             Boolean(user.seller_id || user.parent_seller_id) ||
             [4, 5, 6].includes(user.role_id || 0);
-        const hasSellerIdentity = user.role_id === 2 || Boolean(user.sellerProfile);
+        const hasMainAccount =
+            user.has_main_account !== undefined
+                ? Boolean(user.has_main_account)
+                : !isStoreTeamMember;
+        const hasAvailableStores = (user.available_stores?.length ?? 0) > 0;
+        const hasSellerIdentity =
+            user.role_id === 2 || Boolean(user.sellerProfile) || hasAvailableStores;
         const hasAdminIdentity = user.role_id === 1 || normalizedUserRole === "admin" || userRolesList.includes("admin");
 
         const isRoleAllowed =
             hasAdminIdentity ||
             allowedRoles.some((role) => {
                 const lower = String(role).toLowerCase();
-                if (lower === "buyer" && isStoreTeamMember) return false;
+                if (lower === "buyer" && isStoreTeamMember && !hasMainAccount) return false;
                 return lower === normalizedUserRole || userRolesList.includes(lower);
             }) ||
             (isSellerProtected && (isStoreTeamMember || hasSellerIdentity));

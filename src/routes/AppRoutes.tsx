@@ -14,13 +14,27 @@ import type { UserRole } from "@/types/user.ts";
 const HomePage = lazy(() => import("@/features/website/pages/HomePage.tsx"));
 const SignInPage = lazy(() => import("@/layouts/website/pages/signIn.tsx"));
 const SignUpPage = lazy(() => import("@/layouts/website/pages/signUp.tsx"));
+const AcceptInvitePage = lazy(() => import("@/features/auth/pages/AcceptInvitePage.tsx"));
 const ServerPage = lazy(() => import("@/layouts/website/pages/server.tsx"));
 const ErrorPage = lazy(() => import("@/layouts/website/pages/error.tsx"));
 const ExplorePage = lazy(() => import("@/features/website/pages/ExplorePage.tsx"));
 const AssetDetailPage = lazy(() => import("@/features/website/pages/AssetDetailPage.tsx"));
-const StaticInfoPage = lazy(() => import("@/features/website/pages/StaticInfoPage.tsx"));
+const CheckoutReturnPage = lazy(() => import("@/features/website/pages/CheckoutReturnPage.tsx"));
 const TermsPage = lazy(() => import("@/features/website/pages/TermsPage.tsx"));
 const PolicyPage = lazy(() => import("@/features/website/pages/PolicyPage.tsx"));
+const BecomeCreatorPage = lazy(() => import("@/features/website/pages/BecomeCreatorPage.tsx"));
+const CreatorGuidelinesPage = lazy(() => import("@/features/website/pages/CreatorGuidelinesPage.tsx"));
+const FeeStructurePayoutsPage = lazy(() => import("@/features/website/pages/FeeStructurePayoutsPage.tsx"));
+const AssetQualityStandardsPage = lazy(() => import("@/features/website/pages/AssetQualityStandardsPage.tsx"));
+const SellerHandbookPage = lazy(() => import("@/features/website/pages/SellerHandbookPage.tsx"));
+const DocumentationPage = lazy(() => import("@/features/website/pages/DocumentationPage.tsx"));
+const CommunityPage = lazy(() => import("@/features/website/pages/CommunityPage.tsx"));
+const HelpCenterPage = lazy(() => import("@/features/website/pages/HelpCenterPage.tsx"));
+const LicensingAgreementPage = lazy(() => import("@/features/website/pages/LicensingAgreementPage.tsx"));
+const ApiReferencePage = lazy(() => import("@/features/website/pages/ApiReferencePage.tsx"));
+const AboutUsPage = lazy(() => import("@/features/website/pages/AboutUsPage.tsx"));
+const CareersPage = lazy(() => import("@/features/website/pages/CareersPage.tsx"));
+const SecurityTrustPage = lazy(() => import("@/features/website/pages/SecurityTrustPage.tsx"));
 const SellerStorefrontPage = lazy(
     () => import("@/features/public-catalog/pages/SellerStorefrontPage.tsx")
 );
@@ -44,8 +58,15 @@ const RolesPage = lazy(() => import("@/features/dashboard/pages/seller/RolesPage
 const PermissionsPage = lazy(() => import("@/features/dashboard/pages/seller/PermissionsPage.tsx"));
 const MembersPage = lazy(() => import("@/features/dashboard/pages/seller/MembersPage.tsx"));
 const SellerCouponsPage = lazy(() => import("@/features/dashboard/pages/seller/SellerCouponsPage.tsx").then(m => ({ default: m.SellerCouponsPage })));
+const SellerOverviewPage = lazy(() => import("@/features/dashboard/pages/seller/SellerOverviewPage.tsx"));
+const SellerSalesPage = lazy(() => import("@/features/dashboard/pages/seller/SellerSalesPage.tsx"));
+const SellerPayoutsPage = lazy(() => import("@/features/dashboard/pages/seller/SellerPayoutsPage.tsx"));
+const SellerPayoutSettingsPage = lazy(() => import("@/features/dashboard/pages/seller/SellerPayoutSettingsPage.tsx"));
 const BuyerDownloadsPage = lazy(() => import("@/features/dashboard/pages/buyer/BuyerDownloadsPage.tsx"));
 const BuyerLicensesPage = lazy(() => import("@/features/dashboard/pages/buyer/BuyerLicensesPage.tsx"));
+const BuyerOrdersPage = lazy(() => import("@/features/dashboard/pages/buyer/BuyerOrdersPage.tsx"));
+const BuyerPaymentsPage = lazy(() => import("@/features/dashboard/pages/buyer/BuyerPaymentsPage.tsx"));
+const BuyerRefundsPage = lazy(() => import("@/features/dashboard/pages/buyer/BuyerRefundsPage.tsx"));
 
 export interface AppRoutesProps {
     isAuthenticated?: boolean;
@@ -96,6 +117,7 @@ export const AppRoutes: React.FC<AppRoutesProps> = () => {
                 {/* Standalone Auth Pages — no header, no footer */}
                 <Route path="/signin" element={<SignInPage />} />
                 <Route path="/signup" element={<SignUpPage />} />
+                <Route path="/accept-invite" element={<AcceptInvitePage />} />
 
                 {/* Authenticated Dashboard Routes (Both Seller & Buyer) */}
                 <Route element={<ProtectedRoute />}>
@@ -105,7 +127,7 @@ export const AppRoutes: React.FC<AppRoutesProps> = () => {
                         {/* Seller Portal Routes (Requires seller, admin, or store team member role) */}
                         <Route element={<ProtectedRoute allowedRoles={SELLER_ROLES} />}>
                             <Route path="seller" element={<Navigate to="/dashboard/seller/overview" replace />} />
-                            <Route path="seller/overview" element={<EmptyDashboardPage portalName="Seller Portal" customTitle="Overview" />} />
+                            <Route path="seller/overview" element={<SellerOverviewPage />} />
                             <Route path="seller/storefront" element={<StorefrontSetupPage />} />
                             {/* Canonical Assets & Smart Upload Routes */}
                             <Route path="seller/upload" element={<QuickUploadPage />} />
@@ -127,10 +149,10 @@ export const AppRoutes: React.FC<AppRoutesProps> = () => {
                             <Route path="seller/products/bundles" element={<Navigate to="/dashboard/seller/assets/bundles" replace />} />
                             <Route path="seller/products/coupons" element={<Navigate to="/dashboard/seller/assets/coupons" replace />} />
 
-                            <Route path="seller/sales" element={<EmptyDashboardPage portalName="Seller Portal" customTitle="Sales" />} />
+                            <Route path="seller/sales" element={<SellerSalesPage />} />
                             <Route path="seller/reviews" element={<EmptyDashboardPage portalName="Seller Portal" customTitle="Reviews" />} />
                             <Route path="seller/disputes" element={<EmptyDashboardPage portalName="Seller Portal" customTitle="Disputes" />} />
-                            <Route path="seller/payouts" element={<EmptyDashboardPage portalName="Seller Portal" customTitle="Payouts" />} />
+                            <Route path="seller/payouts" element={<SellerPayoutsPage />} />
                             <Route path="seller/analytics" element={<EmptyDashboardPage portalName="Seller Portal" customTitle="Analytics" />} />
                             {/* Canonical Users Routes: Roles, Permissions, Members */}
                             <Route path="seller/users" element={<Navigate to="/dashboard/seller/users/roles" replace />} />
@@ -141,7 +163,7 @@ export const AppRoutes: React.FC<AppRoutesProps> = () => {
                             <Route path="seller/settings" element={<Navigate to="/dashboard/seller/settings/profile" replace />} />
                             <Route path="seller/settings/profile" element={<EmptyDashboardPage portalName="Seller Portal" customTitle="Profile" />} />
                             <Route path="seller/settings/alerts" element={<EmptyDashboardPage portalName="Seller Portal" customTitle="Alerts" />} />
-                            <Route path="seller/settings/payouts" element={<EmptyDashboardPage portalName="Seller Portal" customTitle="Payouts" />} />
+                            <Route path="seller/settings/payouts" element={<SellerPayoutSettingsPage />} />
                             <Route path="overview" element={<Navigate to="/dashboard/seller/overview" replace />} />
                             <Route path="storefront" element={<Navigate to="/dashboard/seller/storefront" replace />} />
                             <Route path="assets" element={<Navigate to="/dashboard/seller/assets/all" replace />} />
@@ -161,12 +183,12 @@ export const AppRoutes: React.FC<AppRoutesProps> = () => {
                         <Route path="buyer/library" element={<Navigate to="/dashboard/buyer/library/downloads" replace />} />
                         <Route path="buyer/library/downloads" element={<BuyerDownloadsPage />} />
                         <Route path="buyer/library/keys" element={<BuyerLicensesPage />} />
-                        <Route path="buyer/orders" element={<EmptyDashboardPage portalName="Buyer Portal" customTitle="Orders" />} />
-                        <Route path="buyer/invoices" element={<EmptyDashboardPage portalName="Buyer Portal" customTitle="Invoices" />} />
-                        <Route path="buyer/payments" element={<EmptyDashboardPage portalName="Buyer Portal" customTitle="Payments" />} />
+                        <Route path="buyer/orders" element={<BuyerOrdersPage mode="orders" />} />
+                        <Route path="buyer/invoices" element={<BuyerOrdersPage mode="invoices" />} />
+                        <Route path="buyer/payments" element={<BuyerPaymentsPage />} />
                         <Route path="buyer/reviews" element={<EmptyDashboardPage portalName="Buyer Portal" customTitle="Reviews" />} />
                         <Route path="buyer/disputes" element={<EmptyDashboardPage portalName="Buyer Portal" customTitle="Disputes" />} />
-                        <Route path="buyer/refunds" element={<EmptyDashboardPage portalName="Buyer Portal" customTitle="Refunds" />} />
+                        <Route path="buyer/refunds" element={<BuyerRefundsPage />} />
                         <Route path="buyer/settings" element={<Navigate to="/dashboard/buyer/settings/profile" replace />} />
                         <Route path="buyer/settings/profile" element={<EmptyDashboardPage portalName="Buyer Portal" customTitle="Profile" />} />
                         <Route path="buyer/settings/security" element={<EmptyDashboardPage portalName="Buyer Portal" customTitle="Security" />} />
@@ -181,7 +203,7 @@ export const AppRoutes: React.FC<AppRoutesProps> = () => {
                     <Route element={<ProtectedRoute allowedRoles={SELLER_ROLES} />}>
                         <Route path="/seller" element={<SellerLayout />}>
                             <Route index element={<Navigate replace to="overview" />} />
-                            <Route path="overview" element={<EmptyDashboardPage portalName="Seller Portal" customTitle="Overview" />} />
+                            <Route path="overview" element={<SellerOverviewPage />} />
                             <Route path="storefront" element={<StorefrontSetupPage />} />
                             <Route path="assets" element={<SellerAssetsPage />} />
                             <Route path="assets/complete" element={<CompleteAssetDetailsPage />} />
@@ -192,10 +214,10 @@ export const AppRoutes: React.FC<AppRoutesProps> = () => {
                             <Route path="coupons" element={<Navigate to="/dashboard/seller/assets/coupons" replace />} />
                             <Route path="products" element={<Navigate to="/seller/assets" replace />} />
                             <Route path="products/coupons" element={<Navigate to="/dashboard/seller/assets/coupons" replace />} />
-                            <Route path="orders" element={<EmptyDashboardPage portalName="Seller Portal" customTitle="Sales" />} />
+                            <Route path="orders" element={<SellerSalesPage />} />
                             <Route path="reviews" element={<EmptyDashboardPage portalName="Seller Portal" customTitle="Reviews" />} />
                             <Route path="disputes" element={<EmptyDashboardPage portalName="Seller Portal" customTitle="Disputes" />} />
-                            <Route path="payouts" element={<EmptyDashboardPage portalName="Seller Portal" customTitle="Payouts" />} />
+                            <Route path="payouts" element={<SellerPayoutsPage />} />
                             <Route path="analytics" element={<EmptyDashboardPage portalName="Seller Portal" customTitle="Analytics" />} />
                             <Route path="users" element={<Navigate to="/seller/users/roles" replace />} />
                             <Route path="users/roles" element={<RolesPage />} />
@@ -217,22 +239,25 @@ export const AppRoutes: React.FC<AppRoutesProps> = () => {
                     <Route path="/featured" element={<ExplorePage />} />
                     <Route path="/asset/:slug" element={<AssetDetailPage />} />
                     <Route path="/assets/:slug" element={<AssetDetailPage />} />
+                    <Route path="/checkout/success" element={<CheckoutReturnPage />} />
+                    <Route path="/checkout/cancel" element={<CheckoutReturnPage />} />
 
-                    {/* Legal & Informational Static Pages */}
+                    {/* Legal, Creator, Resource & Organization Pages */}
                     <Route path="/terms" element={<TermsPage />} />
                     <Route path="/privacy" element={<PolicyPage />} />
-                    <Route path="/licenses" element={<StaticInfoPage title="Licensing Agreement" category="Legal" />} />
-                    <Route path="/security" element={<StaticInfoPage title="Security & Trust" category="Security" />} />
-                    <Route path="/docs" element={<StaticInfoPage title="Documentation" category="Resources" />} />
-                    <Route path="/help" element={<StaticInfoPage title="Help Center" category="Support" />} />
-                    <Route path="/about" element={<StaticInfoPage title="About Us" category="Company" />} />
-                    <Route path="/careers" element={<StaticInfoPage title="Careers" category="Company" />} />
-                    <Route path="/community" element={<StaticInfoPage title="Creator Community" category="Community" />} />
-                    <Route path="/creator-guidelines" element={<StaticInfoPage title="Creator Guidelines" category="Creators" />} />
-                    <Route path="/payouts" element={<StaticInfoPage title="Fee Structure & Payouts" category="Creators" />} />
-                    <Route path="/standards" element={<StaticInfoPage title="Asset Quality Standards" category="Creators" />} />
-                    <Route path="/seller-handbook" element={<StaticInfoPage title="Seller Handbook" category="Creators" />} />
-                    <Route path="/api-docs" element={<StaticInfoPage title="API Reference" category="Developers" />} />
+                    <Route path="/licenses" element={<LicensingAgreementPage />} />
+                    <Route path="/security" element={<SecurityTrustPage />} />
+                    <Route path="/docs" element={<DocumentationPage />} />
+                    <Route path="/help" element={<HelpCenterPage />} />
+                    <Route path="/about" element={<AboutUsPage />} />
+                    <Route path="/careers" element={<CareersPage />} />
+                    <Route path="/community" element={<CommunityPage />} />
+                    <Route path="/become-a-creator" element={<BecomeCreatorPage />} />
+                    <Route path="/creator-guidelines" element={<CreatorGuidelinesPage />} />
+                    <Route path="/payouts" element={<FeeStructurePayoutsPage />} />
+                    <Route path="/standards" element={<AssetQualityStandardsPage />} />
+                    <Route path="/seller-handbook" element={<SellerHandbookPage />} />
+                    <Route path="/api-docs" element={<ApiReferencePage />} />
 
                     {/* Custom Seller Storefront Route: selldigitalassets.com/seller01 */}
                     <Route path="/:sellerUrl" element={<SellerStorefrontPage />} />

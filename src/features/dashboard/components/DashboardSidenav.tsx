@@ -1,9 +1,12 @@
-import React, { useState, useMemo } from "react";
+import React, { useState, useMemo, useId, useRef, useEffect } from "react";
 import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { Icons } from "@/lib/icons/index.ts";
 import { useAuth } from "@/hooks/useAuth.ts";
 import { toast } from "sonner";
 import { authService } from "@/services/v1/authService.ts";
+import { getHumanErrorMessage } from "@/utils/errors.ts";
+import type { AvailableStoreWorkspace } from "@/types/user.ts";
 import { dashboardNavigationService } from "../services/dashboardNavigationService.ts";
 import { getUserPortalAccess } from "../utils/navigationHelper.ts";
 import type { DashboardNavItem } from "../types/index.ts";
@@ -208,6 +211,14 @@ export const DashboardSidenav: React.FC<DashboardSidenavProps> = ({
     const { user, signOut } = useAuth();
     const location = useLocation();
     const navigate = useNavigate();
+    const queryClient = useQueryClient();
+    const storeTriggerId = useId();
+    const storeMenuId = useId();
+    const storeDropdownRef = useRef<HTMLDivElement | null>(null);
+    const storeTriggerBtnRef = useRef<HTMLButtonElement | null>(null);
+
+    const [isStoreMenuOpen, setIsStoreMenuOpen] = useState(false);
+    const [switchingStoreId, setSwitchingStoreId] = useState<string | null>(null);
 
     // Determine user portal capabilities based on database/auth roles
     const access = useMemo(() => getUserPortalAccess(user, location.pathname), [user, location.pathname]);
@@ -221,6 +232,50 @@ export const DashboardSidenav: React.FC<DashboardSidenavProps> = ({
         if (location.pathname.includes("/buyer")) return "buyer";
         return access.defaultPortal;
     }, [access, location.pathname]);
+
+    const availableStores = useMemo<AvailableStoreWorkspace[]>(
+        () => user?.available_stores ?? [],
+        [user]
+    );
+
+    const activeStoreId = user?.active_store_id ?? null;
+
+    const activeStore = useMemo<AvailableStoreWorkspace | null>(() => {
+        if (availableStores.length === 0) return null;
+        if (activeStoreId) {
+            const matched = availableStores.find((s) => s.sellerId === activeStoreId);
+            if (matched) return matched;
+        }
+        return availableStores[0] ?? null;
+    }, [availableStores, activeStoreId]);
+
+    const canSwitchStores =
+        availableStores.length > 1 ||
+        (availableStores.length === 1 && !activeStoreId);
+
+    useEffect(() => {
+        if (!isStoreMenuOpen) return;
+        const handleOutside = (event: MouseEvent) => {
+            if (
+                storeDropdownRef.current &&
+                !storeDropdownRef.current.contains(event.target as Node)
+            ) {
+                setIsStoreMenuOpen(false);
+            }
+        };
+        const handleEscape = (event: KeyboardEvent) => {
+            if (event.key === "Escape") {
+                setIsStoreMenuOpen(false);
+                storeTriggerBtnRef.current?.focus();
+            }
+        };
+        document.addEventListener("mousedown", handleOutside);
+        document.addEventListener("keydown", handleEscape);
+        return () => {
+            document.removeEventListener("mousedown", handleOutside);
+            document.removeEventListener("keydown", handleEscape);
+        };
+    }, [isStoreMenuOpen]);
 
     const [prevPath, setPrevPath] = useState(location.pathname);
     const [expandedKeys, setExpandedKeys] = useState<Record<string, boolean>>({});
@@ -243,9 +298,50 @@ export const DashboardSidenav: React.FC<DashboardSidenavProps> = ({
     );
 
     const [isUpgrading, setIsUpgrading] = useState(false);
+    const canOfferOwnStoreUpgrade =
+        !access.canAccessSeller ||
+        (portal === "buyer" &&
+            Boolean(user?.has_main_account) &&
+            user?.main_account_role === "buyer");
 
-    const handleSwitchPortal = (newPortal: "seller" | "buyer") => {
+    const handleSelectStore = async (store: AvailableStoreWorkspace) => {
+        if (switchingStoreId) return;
+        if (user?.active_store_id === store.sellerId && portal === "seller") {
+            setIsStoreMenuOpen(false);
+            return;
+        }
+
+        try {
+            setSwitchingStoreId(store.sellerId);
+            await authService.switchStore({ targetSellerId: store.sellerId });
+            queryClient.removeQueries({ queryKey: ["seller"] });
+            queryClient.removeQueries({ queryKey: ["seller-users"] });
+            queryClient.removeQueries({ queryKey: ["coupons"] });
+            await queryClient.invalidateQueries();
+            setIsStoreMenuOpen(false);
+            toast.success("Store Workspace Active", {
+                description: `Switched to "${store.storeTitle}" (${store.isOwner ? "Owner" : store.roleName}).`,
+            });
+            void navigate("/dashboard/seller/overview");
+            if (onClose) onClose();
+        } catch (err) {
+            toast.error("Unable to Switch Store", {
+                description: getHumanErrorMessage(
+                    err,
+                    "Could not switch to the selected store. Please try again."
+                ),
+            });
+        } finally {
+            setSwitchingStoreId(null);
+        }
+    };
+
+    const handleSwitchPortal = async (newPortal: "seller" | "buyer") => {
         if (newPortal === "seller") {
+            if (!activeStoreId && availableStores.length > 0) {
+                await handleSelectStore(availableStores[0]);
+                return;
+            }
             void navigate("/dashboard/seller/overview");
         } else {
             void navigate("/dashboard/buyer/library/downloads");
@@ -315,27 +411,27 @@ export const DashboardSidenav: React.FC<DashboardSidenavProps> = ({
                     <div className="grid grid-cols-2 p-0.5 rounded-xl bg-surface-container-low border border-outline-variant/30 gap-1">
                         <button
                             type="button"
-                            onClick={() => handleSwitchPortal("seller")}
-                            className={`flex items-center justify-center gap-1.5 py-1.5 px-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                            onClick={() => void handleSwitchPortal("seller")}
+                            className={`flex items-center justify-center gap-1.5 py-1.5 px-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                                 portal === "seller"
                                     ? "bg-primary text-on-primary shadow-xs"
                                     : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high/60"
                             }`}
                         >
-                            <Icons.Store size={13} />
+                            <Icons.Store size={13} aria-hidden="true" />
                             <span>Seller Portal</span>
                         </button>
 
                         <button
                             type="button"
-                            onClick={() => handleSwitchPortal("buyer")}
-                            className={`flex items-center justify-center gap-1.5 py-1.5 px-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                            onClick={() => void handleSwitchPortal("buyer")}
+                            className={`flex items-center justify-center gap-1.5 py-1.5 px-1.5 rounded-lg text-xs font-semibold transition-colors duration-150 cursor-pointer ${
                                 portal === "buyer"
                                     ? "bg-primary text-on-primary shadow-xs"
                                     : "text-on-surface-variant hover:text-on-surface hover:bg-surface-container-high/60"
                             }`}
                         >
-                            <Icons.ShoppingBag size={13} />
+                            <Icons.ShoppingBag size={13} aria-hidden="true" />
                             <span>Buyer Portal</span>
                         </button>
                     </div>
@@ -345,11 +441,11 @@ export const DashboardSidenav: React.FC<DashboardSidenavProps> = ({
                     <div className="flex items-center gap-2">
                         {portal === "seller" ? (
                             <div className="w-5 h-5 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                                <Icons.Store size={13} />
+                                <Icons.Store size={13} aria-hidden="true" />
                             </div>
                         ) : (
                             <div className="w-5 h-5 rounded-md bg-primary/10 text-primary flex items-center justify-center shrink-0">
-                                <Icons.ShoppingBag size={13} />
+                                <Icons.ShoppingBag size={13} aria-hidden="true" />
                             </div>
                         )}
                         <span className="text-xs font-bold text-on-surface">
@@ -359,6 +455,125 @@ export const DashboardSidenav: React.FC<DashboardSidenavProps> = ({
                     <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-surface-container-high text-on-surface-variant">
                         {portal}
                     </span>
+                </div>
+            )}
+
+            {/* 2b. Multi-Store Workspace Indicator & Switcher */}
+            {portal === "seller" && activeStore && (
+                <div
+                    ref={storeDropdownRef}
+                    className="relative px-2 py-2 border-b border-outline-variant/30 shrink-0"
+                >
+                    {canSwitchStores ? (
+                        <>
+                            <button
+                                ref={storeTriggerBtnRef}
+                                id={storeTriggerId}
+                                type="button"
+                                aria-expanded={isStoreMenuOpen}
+                                aria-controls={storeMenuId}
+                                onClick={() => setIsStoreMenuOpen((prev) => !prev)}
+                                disabled={Boolean(switchingStoreId)}
+                                className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-surface-container-low hover:bg-surface-container-high border border-outline-variant/40 text-left transition-colors duration-150 cursor-pointer focus-visible:outline-2 focus-visible:outline-primary focus-visible:outline-offset-2"
+                            >
+                                <div className="flex items-center gap-2 min-w-0">
+                                    <div className="w-6 h-6 rounded-lg bg-primary/15 text-primary flex items-center justify-center font-bold text-[11px] shrink-0">
+                                        {activeStore.storeTitle.charAt(0).toUpperCase()}
+                                    </div>
+                                    <div className="min-w-0">
+                                        <p className="text-xs font-bold text-on-surface truncate">
+                                            {activeStore.storeTitle}
+                                        </p>
+                                        <p className="text-[10px] text-on-surface-variant truncate">
+                                            {activeStore.isOwner ? "My Store • Owner" : `Team • ${activeStore.roleName}`}
+                                        </p>
+                                    </div>
+                                </div>
+                                <div className="flex items-center gap-1 shrink-0">
+                                    <span className="text-[9px] font-bold px-1.5 py-0.5 rounded bg-primary/15 text-primary">
+                                        {availableStores.length}
+                                    </span>
+                                    <Icons.ChevronDown
+                                        size={14}
+                                        aria-hidden="true"
+                                        className={`text-on-surface-variant transition-transform duration-150 ${
+                                            isStoreMenuOpen ? "rotate-180" : ""
+                                        }`}
+                                    />
+                                </div>
+                            </button>
+
+                            {isStoreMenuOpen && (
+                                <div
+                                    id={storeMenuId}
+                                    role="group"
+                                    aria-labelledby={storeTriggerId}
+                                    className="absolute left-2 right-2 mt-1.5 z-40 rounded-xl border border-outline-variant/50 bg-surface shadow-xl overflow-hidden py-1"
+                                >
+                                    <div className="px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider text-on-surface-variant border-b border-outline-variant/20">
+                                        Switch Store ({availableStores.length})
+                                    </div>
+                                    <div className="max-h-56 overflow-y-auto divide-y divide-outline-variant/15">
+                                        {availableStores.map((store) => {
+                                            const isCurrent = user?.active_store_id === store.sellerId;
+                                            const isBusy = switchingStoreId === store.sellerId;
+                                            return (
+                                                <button
+                                                    key={store.sellerId}
+                                                    type="button"
+                                                    onClick={() => void handleSelectStore(store)}
+                                                    disabled={Boolean(switchingStoreId)}
+                                                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left transition-colors duration-150 cursor-pointer ${
+                                                        isCurrent
+                                                            ? "bg-primary/10 text-on-surface"
+                                                            : "hover:bg-surface-container-high text-on-surface"
+                                                    }`}
+                                                >
+                                                    <div className="min-w-0">
+                                                        <p className="text-xs font-semibold truncate">
+                                                            {store.storeTitle}
+                                                        </p>
+                                                        <p className="text-[10px] text-on-surface-variant truncate">
+                                                            {store.isOwner
+                                                                ? "Store Owner"
+                                                                : `${store.roleName} • ${store.sellerName}`}
+                                                        </p>
+                                                    </div>
+                                                    <div className="shrink-0 flex items-center">
+                                                        {isBusy ? (
+                                                            <span className="text-[10px] font-semibold text-primary">
+                                                                ...
+                                                            </span>
+                                                        ) : isCurrent ? (
+                                                            <Icons.Check
+                                                                size={14}
+                                                                aria-hidden="true"
+                                                                className="text-primary"
+                                                            />
+                                                        ) : null}
+                                                    </div>
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+                        </>
+                    ) : (
+                        <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-xl bg-surface-container-low/60 border border-outline-variant/30">
+                            <div className="w-6 h-6 rounded-lg bg-primary/15 text-primary flex items-center justify-center font-bold text-[11px] shrink-0">
+                                {activeStore.storeTitle.charAt(0).toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                                <p className="text-xs font-bold text-on-surface truncate">
+                                    {activeStore.storeTitle}
+                                </p>
+                                <p className="text-[10px] text-on-surface-variant truncate">
+                                    {activeStore.isOwner ? "My Store • Owner" : `Team • ${activeStore.roleName}`}
+                                </p>
+                            </div>
+                        </div>
+                    )}
                 </div>
             )}
 
@@ -383,8 +598,8 @@ export const DashboardSidenav: React.FC<DashboardSidenavProps> = ({
                 ))}
             </nav>
 
-            {/* Upgrade to Seller Banner (Only shown if buyer and not yet seller) */}
-            {!access.canAccessSeller && (
+            {/* Upgrade to Seller Banner (Only shown if buyer has not created own store yet) */}
+            {canOfferOwnStoreUpgrade && (
                 <div className="p-2.5 mx-2 mb-1.5 rounded-xl bg-primary/10 border border-primary/20 text-xs shrink-0">
                     <div className="font-bold text-on-surface flex items-center gap-1.5">
                         <Icons.Store size={14} className="text-primary" />

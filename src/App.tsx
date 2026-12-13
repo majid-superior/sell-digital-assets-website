@@ -2,6 +2,7 @@
 import React from "react";
 import { AppRoutes } from "@/routes/AppRoutes.tsx";
 import { CookieConsentBanner } from "@/components/common/CookieConsentBanner.tsx";
+import { ScrollToTop } from "@/components/common/ScrollToTop.tsx";
 import { Toaster } from "sonner";
 import { useTheme } from "@/hooks/useTheme.ts";
 
@@ -10,6 +11,7 @@ export default function App(): React.JSX.Element {
 
   return (
     <>
+      <ScrollToTop />
       <AppRoutes />
       <CookieConsentBanner />
       <Toaster

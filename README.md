@@ -2,38 +2,41 @@
   <img src="public/logo.png" alt="AssetDrop Logo" width="96" height="96" style="border-radius: 20px;" />
 </p>
 
-# AssetDrop — Sell Digital Assets Marketplace
+# AssetDrop — Sell Digital Assets Marketplace & Creator Studio
 
-A modern, high-performance digital goods marketplace platform built for creators, designers, and developers. Engineered with **React 19**, **TypeScript**, **Vite 8**, **Tailwind CSS v4**, **React Router v7**, and **TanStack React Query v5**.
+A high-performance, full-featured digital goods marketplace, buyer portal, and creator studio built for designers, developers, and digital creators. Engineered with **React 19.3**, **TypeScript 6 (Strict Mode)**, **Vite 8**, **Tailwind CSS v4**, **React Router v7**, **TanStack React Query v5**, **React Hook Form + Zod 4**, and **Vitest 5**.
 
 ![Build Status](https://img.shields.io/badge/build-passing-brightgreen?style=flat-square)
-![Lint](https://img.shields.io/badge/eslint-0%20errors-brightgreen?style=flat-square)
+![Lint](https://img.shields.io/badge/eslint-9%20%2B%20a11y-brightgreen?style=flat-square)
 ![TypeScript](https://img.shields.io/badge/typescript-6.0-blue?style=flat-square)
 ![React](https://img.shields.io/badge/react-19.3-61dafb?style=flat-square)
 ![TailwindCSS](https://img.shields.io/badge/tailwind-v4.3-38bdf8?style=flat-square)
+![Tests](https://img.shields.io/badge/vitest-5.0-6E9F18?style=flat-square)
 ![License](https://img.shields.io/badge/license-MIT-green?style=flat-square)
 
 ---
 
 ## Architecture & Core Capabilities
 
-- **Blazing Fast Performance**: Bootstrapped with Vite 8 and React 19, delivering instant Hot Module Replacement (HMR) and optimized route chunks.
-- **Zero-FOUC Dynamic Theme Engine**: Synchronous inline head evaluation prevents Flash of Unstyled Theme on initial paint; dynamic `ThemeProvider` and `themeService` synchronize with backend theme endpoints (`/api/theme/active`), injecting CSS variables into the document root.
-- **Tailwind CSS v4 Design Token System**: Material 3-inspired dynamic color palette with semantic tokens (surface containers, primary containers, contrast on-surface, and typography scales).
-- **Tree-Shakeable SVG Iconography**: Zero-runtime font overhead powered by `lucide-react` through `@/lib/icons`.
-- **Decoupled Interceptor Pipeline**:
-  - `requestInterceptor.ts`: Automatic Bearer token synchronization across `localStorage` / `sessionStorage` and parameter serialization.
-  - `responseInterceptor.ts`: Global 401 unauthorized dispatch via custom window events and structured `ApiError` typing.
-- **Catalog Exploration & Discovery**:
-  - **Landing Showcase (`/`)**: Dynamic hero banner, value proposition highlights, and featured collection showcases.
-  - **Catalog Exploration (`/explore`, `/categories`, `/featured`)**: Instant full-text search, categories taxonomy filtering, and sorting.
-  - **Asset Detail Showcase (`/asset/:slug`)**: Product preview gallery, specifications, and licensing tier selector.
-- **Authentication & Credential Security**:
-  - **Sign In (`/signin`)**: Secure authentication with "Remember Me" dual-storage strategy (`localStorage` for persistent sessions vs `sessionStorage` for single sessions).
-  - **Sign Up (`/signup`)**: Real-time **Zod** schema validation with interactive password strength meter.
-- **Robust Error & Status Fallbacks**:
-  - Dedicated `/server` page for maintenance and backend outage handling.
-  - Accessible 404 error page (`ErrorPage`) for unmatched routes.
+- **Dynamic 14-Section Database-Driven Marketplace (`/`)**:
+  - Live `PromoBar`, animated 15-image `HeroSection`, `MarketplaceStatsBar`, `CategoryRow`, `CuratedTabs`, `TopWeeklyDownloads`, `NewArrivalsSection`, `FreeAssetsSection`, `CategoryGrid`, `FeaturedCreatorsSection`, `LicenseTiersSection`, `CreatorCtaSection`, `FaqSection`, and configurable `BottomBanner` with curated free assets.
+- **Catalog Discovery, Category MegaMenu & Custom Seller Storefronts**:
+  - Full-text catalog search, taxonomy filtering, and sorting across `/explore`, `/catalog`, `/categories`, and `/featured`.
+  - Branded vanity storefronts at `/:sellerUrl` (`SellerStorefrontPage.tsx`) backed by `seller_storefronts`.
+  - Asset detail showcase (`/asset/:slug`) featuring `WatermarkOverlay`, preview gallery, technical specifications, tiered licensing, live coupon validation, and multi-gateway `CheckoutModal` (**Stripe**, **PayPal**, **Manual Bank Transfer**) with `/checkout/success` and `/checkout/cancel` return handling.
+- **Buyer Portal (`/dashboard/buyer/*`)**:
+  - Live **Downloads** (`BuyerDownloadsPage`), **License Keys & Activations** (`BuyerLicensesPage`), **Orders & Invoices** (`BuyerOrdersPage`), **Payments Ledger** (`BuyerPaymentsPage`), and **Refund Requests** (`BuyerRefundsPage`), plus roadmap placeholders (`Reviews`, `Disputes`, `Settings`).
+- **Seller Dashboard & Creator Studio (`/dashboard/seller/*` & `/seller/*`)**:
+  - **Storefront & Catalog**: Live **Overview** (`SellerOverviewPage`), **Storefront Setup** (`StorefrontSetupPage` + `BannerCropModal`), **Quick Smart Upload** (`QuickUploadPage` + `QuickUploadDropzone` + `useFastAssetUpload`), **Complete Asset Details** (`CompleteAssetDetailsPage` + `CoverCropModal` with independent parallel thumbnail & screenshot uploads), and **All Assets** (`SellerAssetsPage`).
+  - **Sales, Payouts & Coupons**: Live **Sales History** (`SellerSalesPage`), **Payout Requests & History** (`SellerPayoutsPage`), **Payout Profile Settings** (`SellerPayoutSettingsPage`), and **Percentage Coupons** (`SellerCouponsPage` with one-click shareable promo messages).
+  - **Multi-Store Team & Dynamic RBAC**: Live **Roles** (`RolesPage`), **Permissions Matrix** (`PermissionsPage`), and **Team Members** (`MembersPage`) managing `seller_members` across 16 database-backed permissions, email/in-app invitations (`/accept-invite`), multi-store workspace switching, and permission-filtered sidebar navigation (`dashboardNavigationService.ts`).
+- **Privacy-First Telemetry & Consent Governance**:
+  - `TelemetryProvider` batches page views, active dwell heartbeats (`usePageDwellTracker`), section impressions (`useSectionObserver`), search queries, cart actions, and storefront views to `/api/v1/analytics/events/batch` (with `navigator.sendBeacon` flush on unload), strictly respecting user choices from `CookieConsentBanner`.
+- **15 Legal, Creator & Resource Pages**:
+  - Built-in `/terms`, `/privacy`, `/licenses`, `/security`, `/docs`, `/help`, `/about`, `/careers`, `/community`, `/become-a-creator`, `/creator-guidelines`, `/payouts`, `/standards`, `/seller-handbook`, and `/api-docs`.
+- **Zero-FOUC Dynamic Theme & Strict Popup-Only Notifications**:
+  - Synchronous head script prevents dark/light theme flicker; `ThemeProvider` syncs active Material 3 tokens from `/api/v1/theme/active`.
+  - All validation, upload, and API errors appear strictly via human-understandable **Sonner** toast popups (zero inline error text, zero raw HTTP status codes).
 
 ---
 
@@ -41,15 +44,15 @@ A modern, high-performance digital goods marketplace platform built for creators
 
 | Layer | Technology |
 | :--- | :--- |
-| **Core Framework** | [React 19](https://react.dev/) + [Vite 8](https://vite.dev/) |
-| **Language** | [TypeScript 6](https://www.typescriptlang.org/) (Strict Mode) |
-| **Styling & Design System** | [Tailwind CSS v4](https://tailwindcss.com/) with CSS Variables (`@theme`) |
-| **Routing** | [React Router v7](https://reactrouter.com/) (Code-split with `<Suspense>`) |
-| **State & Data Fetching** | [TanStack React Query v5](https://tanstack.com/query) |
-| **Form & Schema Engine** | [React Hook Form](https://react-hook-form.com/) + [Zod](https://zod.dev/) |
-| **Icons** | [Lucide React](https://lucide.dev/) (Tree-shakeable SVGs) |
-| **Notifications** | [Sonner](https://sonner.emilkowal.ski/) |
-| **Linting & A11y** | [ESLint 9](https://eslint.org/) + `typescript-eslint` + `eslint-plugin-jsx-a11y` |
+| **Core Framework** | [React 19.3](https://react.dev/) + [Vite 8.3](https://vite.dev/) (with manual vendor chunking) |
+| **Language** | [TypeScript 6](https://www.typescriptlang.org/) (`~6.0.2`, Strict Mode) |
+| **Styling & Design System** | [Tailwind CSS v4.3](https://tailwindcss.com/) with Material 3 CSS Variables (`@theme`) |
+| **Routing** | [React Router v7.18](https://reactrouter.com/) (Lazy code-splitting + `<Suspense>`) |
+| **State & Data Fetching** | [TanStack React Query v5.103](https://tanstack.com/query) (+ Devtools) |
+| **Forms & Validation** | [React Hook Form 7](https://react-hook-form.com/) + [Zod 4](https://zod.dev/) |
+| **Icons** | [Lucide React](https://lucide.dev/) (Tree-shakeable SVGs via `@/lib/icons`) |
+| **Notifications** | [Sonner](https://sonner.emilkowal.ski/) (`^2.0.8`) |
+| **Testing & Linting** | [Vitest 5](https://vitest.dev/), [ESLint 9](https://eslint.org/), `typescript-eslint`, `eslint-plugin-jsx-a11y` |
 
 ---
 
@@ -57,56 +60,97 @@ A modern, high-performance digital goods marketplace platform built for creators
 
 ```text
 sell-digital-assets-website/
-├── public/                     # Static assets (favicons, manifest, logo.png)
+├── public/                              # Static assets (favicon.ico, logo.png)
 ├── src/
-│   ├── assets/                 # Local WOFF2 fonts and graphics
-│   ├── components/             # Reusable UI primitives (Button, Input, Card, Modal, AssetCard, Spinner)
-│   ├── config/                 # Environment configuration (env.ts)
-│   ├── context/                # Theme and Authentication context contracts
-│   ├── features/               # Feature-sliced domain modules
-│   │   ├── auth/               # Sign-in and sign-up mutations, Zod schemas, and types
-│   │   └── website/            # Landing sections (PromoBar, HeroSection, CuratedTabs, etc.), HomePage, ExplorePage, AssetDetailPage
-│   ├── hooks/                  # Custom React hooks (useTheme, useAuth, useDebounce, useLocalStorage)
-│   ├── layouts/website/        # Shell layouts (Index, Page, Header, Navbar, Body, Footer, pages/)
-│   ├── lib/
-│   │   ├── icons/              # Unified semantic and brand SVG icon library
-│   │   ├── queryClient.ts      # TanStack Query client configuration
-│   │   └── utils.ts            # Utility functions (cn class merger)
-│   ├── provider/               # Context providers (ThemeProvider, AuthProvider)
-│   ├── routes/                 # Routing pipeline (AppRoutes.tsx, ProtectedRoute.tsx)
-│   ├── services/               # HTTP client & API service layer
-│   │   ├── api.ts              # Fetch client with AbortController timeout management
-│   │   ├── queryKeys.ts        # TanStack Query cache key definitions
-│   │   ├── interceptors/       # Request and response interceptor pipeline
-│   │   └── v1/                 # Domain API services (assetService.ts, authService.ts, themeService.ts)
-│   ├── theme/                  # Theme system, styles (fonts, reset, theme) & tokens
-│   ├── types/                  # Domain TypeScript interfaces (asset.ts, user.ts)
-│   ├── utils/                  # Currency, date, and file formatting utilities
-│   ├── App.tsx                 # Root application component
-│   └── main.tsx                # Client application bootstrap
-├── .env.example                # Sample environment variables template
-├── eslint.config.js            # Flat ESLint configuration with JSX A11y
-├── package.json                # Project dependencies and npm scripts
-├── tsconfig.app.json           # Application TypeScript compiler config
-├── vercel.json                 # Vercel deployment & SPA rewrites
-└── vite.config.ts              # Vite bundler configuration & dev proxy (Port 5173)
+│   ├── assets/                          # Self-hosted Plus Jakarta Sans WOFF2 font & brand images
+│   ├── components/
+│   │   ├── common/                      # AssetCard, CookieConsentBanner, ScrollToTop, WatermarkOverlay
+│   │   └── ui/                          # Badge, Button, Card, Checkbox, EmptyState, Input, Label, Modal, Skeleton, Spinner
+│   ├── config/                          # env.ts, zod.ts (+ zod.test.ts)
+│   ├── context/                         # authContext.ts, TelemetryContext.ts, themeContext.ts
+│   ├── features/
+│   │   ├── auth/                        # Sign-in/up hooks, Zod schemas, types & AcceptInvitePage.tsx
+│   │   ├── dashboard/                   # Shared DashboardLayout (Header/Sidenav/Footer), navigationHelper,
+│   │   │   ├── pages/buyer/             # BuyerDownloadsPage, BuyerLicensesPage, BuyerOrdersPage, BuyerPaymentsPage, BuyerRefundsPage
+│   │   │   ├── pages/seller/            # SellerOverviewPage, SellerAssetsPage, SellerCouponsPage, SellerSalesPage,
+│   │   │   │                            # SellerPayoutsPage, SellerPayoutSettingsPage, RolesPage, PermissionsPage, MembersPage
+│   │   │   └── services/                # dashboardNavigationService.ts (+ .test.ts)
+│   │   ├── public-catalog/              # Public AssetCard & SellerStorefrontPage.tsx (/:sellerUrl)
+│   │   ├── seller-dashboard/            # QuickUploadPage, CompleteAssetDetailsPage, StorefrontSetupPage,
+│   │   │                                # BannerCropModal, CoverCropModal, QuickUploadDropzone, useFastAssetUpload (+ tests)
+│   │   └── website/                     # 14 landing sections, CheckoutModal, InfoPageShell, HomePage, ExplorePage,
+│   │                                    # AssetDetailPage, CheckoutReturnPage & 15 legal/creator/resource pages
+│   ├── hooks/                           # useAuth, useBanners, useCategories, useCategoryTaxonomy, useDebounce,
+│   │                                    # useOrganization, usePageDwellTracker, useSectionObserver, useTelemetry, useTheme
+│   ├── layouts/
+│   │   ├── website/                     # Index, Page, Header, Navbar, CategoryMegaMenu, Body, Footer, standalone auth/error pages
+│   │   └── SellerLayout.tsx             # Direct /seller/* studio shell
+│   ├── lib/                             # icons/ (semantic & brands), queryClient.ts, utils.ts
+│   ├── provider/                        # AuthProvider.tsx, TelemetryProvider.tsx, ThemeProvider.tsx
+│   ├── routes/                          # AppRoutes.tsx, ProtectedRoute.tsx
+│   ├── services/
+│   │   ├── api.ts, queryKeys.ts         # Fetch client (15s timeout), interceptors & query key registry
+│   │   ├── interceptors/                # requestInterceptor.ts, responseInterceptor.ts
+│   │   ├── telemetry/                   # telemetryClient.ts, telemetryStorage.ts, telemetryTypes.ts
+│   │   └── v1/                          # 14 domain services (asset, auth, banner, bottomBanner, category, coupon,
+│   │                                    # download, hero, license, notification, organization, payment, sellerUser, theme) + tests
+│   ├── theme/                           # Material 3 tokens & Tailwind CSS v4 stylesheets
+│   ├── types/                           # asset, banner, category, coupon, hero, license, user
+│   ├── utils/                           # clipboard, currency, date, errors, file, media, sanitize, slugValidator (+ tests)
+│   ├── App.tsx                          # ScrollToTop, AppRoutes, CookieConsentBanner & Toaster
+│   └── main.tsx                         # React 19 + Providers bootstrap
+├── .env.example                         # Environment template
+├── eslint.config.js                     # Flat ESLint + JSX A11y config
+├── package.json
+├── tsconfig.app.json
+├── vercel.json                          # Vercel SPA rewrite rules
+└── vite.config.ts                       # Vite 8 config, manualChunks, heroDataSyncPlugin & /api proxy (Port 5173)
 ```
 
 ---
 
 ## Routing Topology
 
+### Public Storefront, Catalog & Checkout
 | Path | Layout | Description |
 | :--- | :--- | :--- |
-| `/` | `Index` | Marketplace Landing Showcase (Hero, Value highlights, Curated items) |
-| `/explore` | `Page` | Live catalog exploration with full-text search, categories, and sorting |
-| `/categories` | `Page` | Category-filtered asset catalog view |
-| `/featured` | `Page` | Curated featured digital assets showcase |
-| `/asset/:slug` | `Page` | Asset detail view with previews, author information, and licensing tiers |
-| `/signin` | Standalone | Authentication sign-in with Remember Me preference |
-| `/signup` | Standalone | User registration with Zod validation and password strength meter |
-| `/server` | Standalone | Server error and maintenance state view |
-| `*` | Standalone | 404 Not Found error fallback |
+| `/` | `Index` | 14-section live database-driven marketplace homepage |
+| `/explore`, `/catalog`, `/categories`, `/featured` | `Page` | Full-text search, category taxonomy filter & sorting |
+| `/asset/:slug`, `/assets/:slug` | `Page` | Asset showcase, watermarked previews, tiers, coupons & `CheckoutModal` |
+| `/checkout/success`, `/checkout/cancel` | `Page` | Payment gateway return & verification handler (`CheckoutReturnPage`) |
+| `/:sellerUrl` | `Page` | Custom creator storefront (`SellerStorefrontPage`) |
+| `/terms`, `/privacy`, `/licenses`, `/security`, `/docs`, `/help`, `/about`, `/careers`, `/community`, `/become-a-creator`, `/creator-guidelines`, `/payouts`, `/standards`, `/seller-handbook`, `/api-docs` | `Page` | Legal, trust, creator onboarding, payout & developer resource pages |
+
+### Authentication, Invitations & System Fallbacks
+| Path | Layout | Description |
+| :--- | :--- | :--- |
+| `/signin`, `/signup` | Standalone | Auth forms with Zod validation, Remember Me & password strength meter |
+| `/accept-invite` | Standalone | Email/link store collaborator invitation acceptance (`AcceptInvitePage`) |
+| `/server` | Standalone | Backend maintenance & outage fallback view |
+| `*` | Standalone | 404 Not Found error page |
+
+### Buyer Dashboard (`/dashboard/buyer/*` — Protected)
+| Path | Status | Description |
+| :--- | :--- | :--- |
+| `/dashboard/buyer/library/downloads` | Live | Signed download links & asset deliverable history |
+| `/dashboard/buyer/library/keys` | Live | Cryptographic license keys & seat activations |
+| `/dashboard/buyer/orders`, `/invoices` | Live | Order history and downloadable invoice details |
+| `/dashboard/buyer/payments` | Live | Payment transaction ledger across gateways |
+| `/dashboard/buyer/refunds` | Live | Refund request submission and status tracking |
+| `/dashboard/buyer/reviews`, `/disputes`, `/settings/*` | Placeholder | Clean `EmptyDashboardPage` roadmap views |
+
+### Seller Dashboard & Studio (`/dashboard/seller/*` & `/seller/*` — Role & Permission Protected)
+| Path | Status | Description |
+| :--- | :--- | :--- |
+| `/dashboard/seller/overview` | Live | Seller revenue, sales, and store performance overview |
+| `/dashboard/seller/storefront` | Live | Vanity URL, visibility toggle, banner cropper & featured asset setup |
+| `/dashboard/seller/upload`, `/assets/edit/:id`, `/assets/complete[/:id]` | Live | Smart upload dropzone, chunked uploads & independent parallel media editor |
+| `/dashboard/seller/assets/all` | Live | Seller asset catalog, review statuses & moderation feedback |
+| `/dashboard/seller/assets/coupons` | Live | Percentage discount coupons CRUD, KPIs & copy share message |
+| `/dashboard/seller/sales` | Live | Store sales history & platform fee breakdown |
+| `/dashboard/seller/payouts`, `/settings/payouts` | Live | Earnings balance, payout withdrawal requests & payout profile setup |
+| `/dashboard/seller/users/roles`, `/permissions`, `/members` | Live | Dynamic store roles, 16-permission matrix & team member invitations |
+| `/dashboard/seller/assets/bundles`, `/reviews`, `/disputes`, `/analytics`, `/settings/profile`, `/settings/alerts` | Placeholder | Clean `EmptyDashboardPage` roadmap views |
 
 ---
 
@@ -114,28 +158,24 @@ sell-digital-assets-website/
 
 ### Prerequisites
 
-- **Node.js**: `v20.0.0` or later (tested on Node v22.x)
-- **Package Manager**: `npm` (v10+ recommended)
-- **Backend API**: Running on `http://localhost:5000` (`sell-digital-assets-api`)
+- **Node.js** v20.0.0+ (v22+ LTS recommended)
+- **npm** v10+
+- **Backend API** running locally at `http://localhost:5000` (`sell-digital-assets-api`)
 
-### Installation
+### Installation & Configuration
 
 ```powershell
 npm install
+Copy-Item .env.example .env
 ```
 
-### Environment Configuration
-
-Create a `.env` file in the root based on `.env.example`:
-
+Default `.env`:
 ```env
 VITE_API_URL=http://localhost:5000
 VITE_API_BASE_URL=/api/v1
 ```
 
-### Development Server
-
-Start the local Vite development server:
+### Run Development Server (Port 5173)
 
 ```powershell
 npm run dev
@@ -149,30 +189,25 @@ Open [http://localhost:5173](http://localhost:5173) in your browser.
 
 | Command | Description |
 | :--- | :--- |
-| `npm run dev` | Starts the Vite dev server with instant Hot Module Replacement (HMR). |
-| `npm run build` | Runs TypeScript type-checking (`tsc -b`) and produces a minified production bundle in `dist/`. |
-| `npm run lint` | Lints all `.ts`, `.tsx`, and `.js` files with ESLint and JSX accessibility rules. |
-| `npm run preview` | Serves the production build locally to test performance and caching. |
+| `npm run dev` | Starts Vite 8 dev server on port `5173` with `/api` proxy to `http://localhost:5000` |
+| `npm run build` | Runs strict TypeScript check (`tsc -b`) and builds code-split production bundle to `dist/` |
+| `npm run lint` | Lints all `.ts`, `.tsx`, and `.js` files with ESLint 9 & `jsx-a11y` rules |
+| `npm test` | Runs Vitest 5 automated test suite once (`vitest run`) |
+| `npm run preview` | Serves the compiled production build locally |
 
 ---
 
 ## Deployment on Vercel
 
-1. Push your code to GitHub.
-2. Log in to [vercel.com](https://vercel.com) and import the repository (`sell-digital-assets-website`).
-3. Vercel automatically detects the framework presets via `vercel.json`:
-   - **Framework Preset**: `Vite`
-   - **Build Command**: `npm run build`
-   - **Output Directory**: `dist`
-4. Under **Environment Variables**, set:
-   - `VITE_API_BASE_URL` = URL of your deployed backend API (e.g. `https://api.assetdrop.com`).
-5. Click **Deploy**.
+1. Push to GitHub and import `sell-digital-assets-website` in [vercel.com](https://vercel.com).
+2. Vercel detects `vercel.json` SPA rewrites (`Framework: Vite`, `Build: npm run build`, `Output: dist`).
+3. Set `VITE_API_BASE_URL` to your deployed backend API URL (e.g., `https://api.assetdrop.com/api/v1`) and `VITE_API_URL` to `https://api.assetdrop.com`.
 
 > [!IMPORTANT]
-> **Backend CORS Configuration:** Ensure the production website domain (e.g. `https://assetdrop.com`) is included in your backend's `ALLOWED_ORIGINS` environment variable in `sell-digital-assets-api`.
+> **Backend CORS Configuration:** Ensure your deployed website origin (e.g., `https://assetdrop.com`) is listed in `sell-digital-assets-api`'s `ALLOWED_ORIGINS` environment variable.
 
 ---
 
 ## License
 
-This project is licensed under the MIT License.
+This project is licensed under the **MIT License**.

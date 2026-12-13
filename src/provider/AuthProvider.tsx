@@ -73,7 +73,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
 
         const currentPath = window.location.pathname;
         const currentSearch = window.location.search || "";
-        const isAuthPage = currentPath === "/signin" || currentPath === "/signup";
+        const isAuthPage =
+            currentPath === "/signin" ||
+            currentPath === "/signup" ||
+            currentPath === "/accept-invite";
         const isPublicHome = currentPath === "/";
 
         if (hadSession && !isAuthPage && !isPublicHome) {

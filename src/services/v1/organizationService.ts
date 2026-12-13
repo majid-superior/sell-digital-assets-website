@@ -30,6 +30,83 @@ export const defaultSystemSettings: SystemSettings = {
   maintenanceMode: false,
 };
 
+export type SocialPlatformKey =
+  | "facebook"
+  | "instagram"
+  | "youtube"
+  | "linkedin"
+  | "twitter"
+  | "github";
+
+export interface SocialLinkConfig {
+  enabled: boolean;
+  url: string;
+}
+
+export type SocialLinksConfig = Record<SocialPlatformKey, SocialLinkConfig>;
+
+export const SOCIAL_PLATFORM_KEYS: SocialPlatformKey[] = [
+  "facebook",
+  "instagram",
+  "youtube",
+  "linkedin",
+  "twitter",
+  "github",
+];
+
+export const defaultSocialLinks: SocialLinksConfig = {
+  facebook: { enabled: true, url: "https://facebook.com" },
+  instagram: { enabled: true, url: "https://instagram.com" },
+  youtube: { enabled: true, url: "https://youtube.com" },
+  linkedin: { enabled: true, url: "https://linkedin.com" },
+  twitter: { enabled: true, url: "https://x.com" },
+  github: { enabled: true, url: "https://github.com" },
+};
+
+function sanitizeSocialUrl(url: string, fallback: string): string {
+  const trimmed = url.trim();
+  if (!trimmed) return fallback;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+      return trimmed;
+    }
+  } catch {
+    // Fall back to default platform URL
+  }
+  return fallback;
+}
+
+export function normalizeSocialLinks(raw: unknown): SocialLinksConfig {
+  const source =
+    raw && typeof raw === "object" && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : {};
+
+  const result = {} as SocialLinksConfig;
+  for (const key of SOCIAL_PLATFORM_KEYS) {
+    const def = defaultSocialLinks[key];
+    const entry = source[key];
+    if (typeof entry === "string") {
+      const trimmed = entry.trim();
+      result[key] = {
+        enabled: trimmed.length > 0,
+        url: sanitizeSocialUrl(trimmed, def.url),
+      };
+    } else if (entry && typeof entry === "object" && !Array.isArray(entry)) {
+      const obj = entry as Record<string, unknown>;
+      const rawUrl = typeof obj.url === "string" ? obj.url : "";
+      result[key] = {
+        enabled: typeof obj.enabled === "boolean" ? obj.enabled : def.enabled,
+        url: sanitizeSocialUrl(rawUrl, def.url),
+      };
+    } else {
+      result[key] = { ...def };
+    }
+  }
+  return result;
+}
+
 export interface OrganizationInfo {
   name: string;
   shortName: string;
@@ -46,6 +123,7 @@ export interface OrganizationInfo {
   logoUrl?: string;
   logoDarkUrl?: string;
   faviconUrl?: string;
+  socialLinks: SocialLinksConfig;
   systemSettings: SystemSettings;
 }
 
@@ -80,6 +158,7 @@ export interface BackendOrganizationPayload {
   currency_symbol?: string | null;
   platform_fee_percent?: string | number;
   payout_minimum?: string | number;
+  social_links?: Record<string, unknown> | null;
   system_settings?: Partial<SystemSettings> | null;
   metadata?: {
     links?: {
@@ -107,6 +186,7 @@ export const defaultOrganization: OrganizationInfo = {
   logoUrl: "/logo.png",
   logoDarkUrl: "/logo-dark.png",
   faviconUrl: "/favicon.ico",
+  socialLinks: defaultSocialLinks,
   systemSettings: defaultSystemSettings,
 };
 
@@ -203,6 +283,7 @@ function mapBackendToOrganizationInfo(input: unknown): OrganizationInfo {
     logoUrl: b.logo_url || defaultOrganization.logoUrl,
     logoDarkUrl: b.logo_dark_url || defaultOrganization.logoDarkUrl,
     faviconUrl: b.favicon_url || defaultOrganization.faviconUrl,
+    socialLinks: normalizeSocialLinks(b.social_links),
     systemSettings: (() => {
       const rawSystem: Partial<SystemSettings> =
         (b.system_settings && typeof b.system_settings === "object" ? b.system_settings : null) ||
@@ -247,7 +328,11 @@ export const organizationService = {
       }
       const cachedData = localStorage.getItem(STORAGE_KEY_ORGANIZATION_DATA);
       if (cachedData) {
-        cachedOrganization = JSON.parse(cachedData) as OrganizationInfo;
+        const parsed = JSON.parse(cachedData) as OrganizationInfo;
+        cachedOrganization = {
+          ...parsed,
+          socialLinks: normalizeSocialLinks(parsed.socialLinks),
+        };
       }
     } catch {
       // Ignore storage parse errors
@@ -274,7 +359,11 @@ export const organizationService = {
       try {
         const stored = localStorage.getItem(STORAGE_KEY_ORGANIZATION_DATA);
         if (stored) {
-          cachedOrganization = JSON.parse(stored) as OrganizationInfo;
+          const parsed = JSON.parse(stored) as OrganizationInfo;
+          cachedOrganization = {
+            ...parsed,
+            socialLinks: normalizeSocialLinks(parsed.socialLinks),
+          };
           return cachedOrganization;
         }
       } catch {

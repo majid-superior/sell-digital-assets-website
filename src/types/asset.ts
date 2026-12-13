@@ -164,6 +164,7 @@ export interface DigitalAsset {
   metadata?: AssetMetadata;
   view_count: number;
   download_count: number;
+  weekly_download_count?: number;
   is_curated?: boolean;
   is_featured?: boolean;
   created_at: string;

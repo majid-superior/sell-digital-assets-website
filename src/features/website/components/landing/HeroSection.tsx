@@ -4,45 +4,29 @@ import { Link, useNavigate } from "react-router-dom";
 import { ShieldCheck, Zap, BadgeCheck } from "lucide-react";
 import { Icons } from "@/lib/icons/index.ts";
 import { Button } from "@/components/ui/index.ts";
+import { useQuery } from "@tanstack/react-query";
+import { useCategories } from "@/hooks/useCategories.ts";
+import { assetService } from "@/services/v1/assetService.ts";
+import { queryKeys } from "@/services/queryKeys.ts";
 import { heroService } from "@/services/v1/heroService.ts";
 import type { HeroImage } from "@/types/hero.ts";
+import type { DigitalAsset } from "@/types/asset.ts";
 
-export type FormatFilter = "all" | "photography" | "video";
+export type FormatFilter = string;
 
 interface FilterTab {
   label: string;
-  shortLabel?: string;
   value: FormatFilter;
   categorySlug: string | null;
-  path: string;
   placeholder: string;
 }
 
-const FILTER_TABS: FilterTab[] = [
-  {
-    label: "All",
-    value: "all",
-    categorySlug: null,
-    path: "/explore",
-    placeholder: "Search stock photos, 4K videos, vectors, 3D models...",
-  },
-  {
-    label: "Photography & Stock Imagery",
-    shortLabel: "Photography",
-    value: "photography",
-    categorySlug: "photography-and-stock-imagery",
-    path: "/explore?category=photography-and-stock-imagery",
-    placeholder: "Search stock photos, high-res portraits, textures, backdrops...",
-  },
-  {
-    label: "Video & Motion Graphics",
-    shortLabel: "Video & Motion",
-    value: "video",
-    categorySlug: "video-and-motion-graphics",
-    path: "/explore?category=video-and-motion-graphics",
-    placeholder: "Search 4K drone clips, motion graphics, video templates, slow motion...",
-  },
-];
+const ALL_TAB: FilterTab = {
+  label: "All",
+  value: "all",
+  categorySlug: null,
+  placeholder: "Search UI kits, 3D models, templates, code, audio, graphics...",
+};
 
 // Clean dark placeholder SVG for unconfigured slots
 const EMPTY_PLACEHOLDER_IMAGE =
@@ -67,6 +51,44 @@ export const HeroSection: React.FC = () => {
   const navigate = useNavigate();
   const [activeFormat, setActiveFormat] = useState<FormatFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const { categories } = useCategories();
+
+  // Shares cache with TopWeeklyDownloads — zero duplicate API calls
+  const { data: topWeeklyAssets = [] } = useQuery<DigitalAsset[]>({
+    queryKey: queryKeys.assets.topWeeklyDownloads(6),
+    queryFn: ({ signal }) => assetService.getTopWeeklyDownloads(6, signal),
+    staleTime: 1000 * 60 * 5,
+  });
+
+  // Dynamic filter tabs from live root categories (All + up to 5 root domains)
+  const filterTabs = React.useMemo<FilterTab[]>(() => {
+    const dynamicTabs: FilterTab[] = categories.slice(0, 5).map((cat) => ({
+      label: cat.name,
+      value: cat.slug,
+      categorySlug: cat.slug,
+      placeholder: `Search ${cat.name.toLowerCase()}...`,
+    }));
+    return [ALL_TAB, ...dynamicTabs];
+  }, [categories]);
+
+  // Deduplicated trending tags from live weekly top downloads
+  const trendingTags = React.useMemo<string[]>(() => {
+    const seen = new Set<string>();
+    const tags: string[] = [];
+    for (const asset of topWeeklyAssets) {
+      if (!Array.isArray(asset.tags)) continue;
+      for (const raw of asset.tags) {
+        const clean = raw.trim();
+        const key = clean.toLowerCase();
+        if (clean && !seen.has(key)) {
+          seen.add(key);
+          tags.push(clean);
+          if (tags.length >= 5) return tags;
+        }
+      }
+    }
+    return tags;
+  }, [topWeeklyAssets]);
 
   // Instant synchronous initialization from local heroImages.json (0ms delay, base64 data)
   const [heroImages, setHeroImages] = useState<HeroImage[]>(() =>
@@ -99,7 +121,7 @@ export const HeroSection: React.FC = () => {
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const query = searchQuery.trim();
-    const activeTab = FILTER_TABS.find((t) => t.value === activeFormat);
+    const activeTab = filterTabs.find((t) => t.value === activeFormat);
     const categoryParam = activeTab?.categorySlug
       ? `&category=${encodeURIComponent(activeTab.categorySlug)}`
       : "";
@@ -239,40 +261,31 @@ export const HeroSection: React.FC = () => {
             </p>
           </div>
 
-          {/* Search Box with Tabs */}
+          {/* Search Box with Live Category Tabs & Trending Chips */}
           <div className="space-y-3 max-w-xl">
-            {/* Filter Tabs (All, Photography & Stock Imagery, Video & Motion Graphics) */}
-            <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-full bg-surface-container-high border border-outline-variant/30 w-fit max-w-full">
-              {FILTER_TABS.map((tab) => {
-                const targetUrl = searchQuery.trim()
-                  ? tab.categorySlug
-                    ? `/explore?category=${encodeURIComponent(tab.categorySlug)}&q=${encodeURIComponent(searchQuery.trim())}`
-                    : `/explore?q=${encodeURIComponent(searchQuery.trim())}`
-                  : tab.path;
-
-                return (
-                  <Link
-                    key={tab.value}
-                    to={targetUrl}
-                    onClick={() => setActiveFormat(tab.value)}
-                    className={`px-3.5 sm:px-4 py-1 rounded-full text-xs font-bold transition-all cursor-pointer inline-flex items-center gap-1.5 ${
-                      activeFormat === tab.value
-                        ? "bg-surface text-on-surface shadow-xs"
-                        : "text-on-surface-variant hover:text-on-surface"
-                    }`}
-                    title={`Browse ${tab.label}`}
-                  >
-                    <span className="hidden sm:inline">{tab.label}</span>
-                    <span className="sm:hidden">{tab.shortLabel || tab.label}</span>
-                  </Link>
-                );
-              })}
+            {/* Dynamic Root Category Filter Tabs */}
+            <div className="flex flex-wrap items-center gap-1.5 p-1 rounded-2xl bg-surface-container-high border border-outline-variant/30 w-fit max-w-full">
+              {filterTabs.map((tab) => (
+                <button
+                  key={tab.value}
+                  type="button"
+                  onClick={() => setActiveFormat(tab.value)}
+                  className={`px-3 sm:px-3.5 py-1 rounded-xl text-xs font-bold transition-colors duration-150 cursor-pointer inline-flex items-center gap-1.5 max-w-full truncate ${
+                    activeFormat === tab.value
+                      ? "bg-surface text-on-surface shadow-xs"
+                      : "text-on-surface-variant hover:text-on-surface"
+                  }`}
+                  title={`Filter search by ${tab.label}`}
+                >
+                  <span className="truncate">{tab.label}</span>
+                </button>
+              ))}
             </div>
 
-            {/* Input Form with Red/Orange Accent Search Button */}
+            {/* Input Form */}
             <form
               onSubmit={handleSearchSubmit}
-              className="relative flex items-center bg-surface border border-outline-variant/40 rounded-2xl p-1.5 shadow-lg focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 transition-all"
+              className="relative flex items-center bg-surface border border-outline-variant/40 rounded-2xl p-1.5 shadow-lg focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/20 transition-colors duration-150"
             >
               <div className="flex-1 flex items-center px-3 min-w-0">
                 <Icons.Search
@@ -284,8 +297,8 @@ export const HeroSection: React.FC = () => {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder={
-                    FILTER_TABS.find((t) => t.value === activeFormat)?.placeholder ||
-                    "Search stock photos, 4K videos, vectors, 3D models..."
+                    filterTabs.find((t) => t.value === activeFormat)?.placeholder ||
+                    ALL_TAB.placeholder
                   }
                   aria-label="Search digital assets"
                   className="w-full bg-transparent text-sm text-on-surface placeholder:text-on-surface-variant/60 focus:outline-hidden py-2"
@@ -312,6 +325,28 @@ export const HeroSection: React.FC = () => {
                 Search
               </Button>
             </form>
+
+            {/* Quick-Filter Trending Chips */}
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              <span className="text-on-surface-variant font-medium mr-1">
+                Trending:
+              </span>
+              <Link
+                to="/explore?priceMax=0"
+                className="px-2.5 py-0.5 rounded-full font-semibold bg-primary/10 text-primary hover:bg-primary hover:text-on-primary transition-colors border border-primary/20"
+              >
+                Free Assets
+              </Link>
+              {trendingTags.map((tag) => (
+                <Link
+                  key={tag}
+                  to={`/explore?q=${encodeURIComponent(tag)}`}
+                  className="px-2.5 py-0.5 rounded-full font-medium bg-surface-container hover:bg-primary hover:text-on-primary text-on-surface-variant transition-colors border border-outline-variant/25"
+                >
+                  #{tag}
+                </Link>
+              ))}
+            </div>
           </div>
 
           {/* Stats / Marketplace Features & Licensing Row */}

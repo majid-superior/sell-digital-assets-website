@@ -1,83 +1,75 @@
 # Sell Digital Assets Marketplace — System Architecture & Technical Specifications
 
-> **System**: Client Marketplace & Digital Asset Exploration Portal (`sell-digital-assets-website`).  
-> **Tech Stack**: React 19, TypeScript 6 (Strict Mode), Vite 8, Tailwind CSS v4, React Router v7, TanStack Query v5, Zod, Sonner, Lucide React.  
+> **System**: Public Marketplace, Buyer Portal & Seller Studio (`sell-digital-assets-website`).  
+> **Tech Stack**: React 19.3, TypeScript 6 (Strict Mode), Vite 8.3, Tailwind CSS v4.3, React Router v7.18, TanStack Query v5.103, React Hook Form 7, Zod 4, Sonner 2, Lucide React, Vitest 5.  
 > **Deployment Target**: Vercel (Edge CDN + SPA Rewrites).
 
 ---
 
 ## 1. Architectural Overview
 
-The `sell-digital-assets-website` portal serves as the primary storefront and buyer discovery experience for the Sell Digital Assets ecosystem. Built with a modern **Single Page Application (SPA)** architecture, the application delivers sub-second navigation, dynamic theme synchronization with the backend engine, and seamless authentication.
+`sell-digital-assets-website` delivers three tightly integrated experiences inside a code-split React 19 Single Page Application: the **Public Marketplace & Custom Creator Storefronts**, the **Buyer Portal** (downloads, licenses, orders, invoices, payments, refunds), and the **Seller Studio** (smart asset uploads, storefront branding, coupons, sales, payouts, and dynamic multi-store RBAC team management).
 
 ```mermaid
 graph TD
-    User([Marketplace Visitor / Buyer]) --> WebApp[Marketplace Shell]
-    
+    User(["Visitor / Buyer / Seller / Store Member"]) --> WebApp["Marketplace Shell (App.tsx)"]
+
     subgraph "sell-digital-assets-website"
-        WebApp --> ThemeEngine[Dynamic Theme Engine & FOUC Guard]
-        WebApp --> Router[React Router v7 Pipeline]
-        
-        Router --> LayoutIndex[Index Layout: Header, Sticky Navbar, Body, Footer]
-        Router --> LayoutPage[Page Layout: Header, Sticky Navbar, Main, Footer]
-        Router --> LayoutAuth[Standalone Auth Layout]
-        
-        LayoutIndex --> PageHome[Home: HeroSection, FeatureHighlights, Curated Showcase]
-        LayoutPage --> PageExplore[Explore: Live Catalog, Categories Taxonomy, Search & Sorting]
-        LayoutPage --> PageAssetDetail[Asset Detail: Preview Gallery, Specs & Licensing]
-        LayoutAuth --> PageSignIn[Sign In: Zod Schema + Dual Storage Remember Me]
-        LayoutAuth --> PageSignUp[Sign Up: Zod Schema + Password Strength Meter]
-        
-        PageHome & PageExplore & PageAssetDetail & PageSignIn & PageSignUp --> ServiceLayer[Service & Interceptor Layer]
-        ServiceLayer --> RequestInter[Request Interceptor: Auth Token & Params]
-        ServiceLayer --> ResponseInter[Response Interceptor: Error Translation & 401 Event]
+        WebApp --> ThemeEngine["ThemeProvider + Index Zero-FOUC Guard"]
+        WebApp --> Telemetry["TelemetryProvider + CookieConsentBanner"]
+        WebApp --> AuthEngine["AuthProvider (Watchdog + Refresh Mutex + Multi-Store Switcher)"]
+        WebApp --> Router["React Router v7 (React.lazy + Suspense)"]
+
+        Router --> PublicShell["Public Shells (Index & Page Layouts)"]
+        PublicShell --> Home["HomePage (14 Live Sections)"]
+        PublicShell --> Catalog["ExplorePage, AssetDetailPage (+ CheckoutModal), SellerStorefrontPage"]
+        PublicShell --> InfoPages["15 Legal, Creator & Resource Pages"]
+
+        Router --> AuthPages["Auth & Invites (/signin, /signup, /accept-invite)"]
+
+        Router --> Protected{"ProtectedRoute (Auth + Role Guard)"}
+        Protected --> BuyerDash["Buyer Dashboard (Downloads, Keys, Orders, Invoices, Payments, Refunds)"]
+        Protected --> SellerDash["Seller Dashboard & Studio (Overview, Storefront, Smart Upload, Assets, Coupons, Sales, Payouts, Team RBAC)"]
+
+        Home & Catalog & BuyerDash & SellerDash & AuthPages --> QueryLayer["TanStack Query v5 + 14 v1 Domain Services"]
+        QueryLayer --> Interceptors["api.ts + requestInterceptor + responseInterceptor"]
+        Telemetry -->|"Batched POST / sendBeacon"| BackendAPI
     end
-    
-    RequestInter -->|HTTPS REST| BackendAPI[("sell-digital-assets-api (Port 5000)")]
+
+    Interceptors -->|"HTTPS REST (/api/v1/*)"| BackendAPI[("sell-digital-assets-api (Port 5000)")]
 ```
 
 ### 1.1 Environment Isolation & Error Handling Standards
-- **Localhost Development Rule**: During local development (`npm run dev`), the marketplace connects strictly to the local API server (`http://localhost:5000`) and the isolated local PostgreSQL instance. Direct connection or fallback to live production databases is strictly prohibited.
-- **Human-Understandable Error Policy**: Never surface raw HTTP codes (`500 Internal Server Error`), socket errors (`ECONNREFUSED`), DNS errors (`EAI_AGAIN`), or database error details in client notifications or views.
-- **Authentication Resilience**: Backend service or database connection failures are never reported as invalid credentials. If the service is unreachable during sign-in, the system communicates: `"Unable to sign in right now. Please try again later."`
-- **Session Preservation**: Temporary network drops or server 5xx errors do not clear tokens from browser storage or log the user out. Session termination is reserved exclusively for verified 401 Unauthorized token revocation.
+- **Localhost Development Exclusivity:** During local development (`npm run dev`), Vite proxies `/api` traffic strictly to `http://localhost:5000` (`sell-digital-assets-api`), which connects exclusively to the local PostgreSQL instance.
+- **Human-Understandable Error Policy:** Never surface raw HTTP codes (`500`, `413`, `404`), socket errors (`ECONNREFUSED`), or raw SQL errors. All failures pass through `getHumanErrorMessage()` (`src/utils/errors.ts`) and display strictly as Sonner toast popups.
+- **Authentication Resilience & Session Preservation:** Temporary 5xx/network outages during session check (`/api/v1/auth/me`) never wipe tokens or force logout; sign-in failures due to outages display `"Unable to sign in right now. Please try again later."`.
 
 ---
 
 ## 2. Client Routing & Layout Topology
 
-All routes are declared in `src/routes/AppRoutes.tsx` with asynchronous code-splitting via `React.lazy()` and `<Suspense>`:
+All routes are declared in `src/routes/AppRoutes.tsx` with route-level code-splitting (`React.lazy()` + `<Suspense>`) and manual vendor chunking in `vite.config.ts` (`vendor-react`, `vendor-query`, `vendor-icons`):
 
 ```mermaid
 flowchart TD
-    AppRouter{AppRoutes}
-    
-    AppRouter -->|Root Path: /| LayoutIndex[Index Layout Shell]
-    LayoutIndex --> HomePage[HomePage: Hero + Highlights]
-    
-    AppRouter -->|Catalog Paths| LayoutPage[Page Layout Shell]
-    LayoutPage --> ExplorePage["ExplorePage (/explore, /categories, /featured)"]
-    LayoutPage --> AssetDetailPage["AssetDetailPage (/asset/:slug)"]
-    
-    AppRouter -->|Auth Paths| StandaloneAuth[Standalone Pages]
-    StandaloneAuth --> SignInPage["SignInPage (/signin)"]
-    StandaloneAuth --> SignUpPage["SignUpPage (/signup)"]
-    StandaloneAuth --> ServerPage["ServerPage (/server)"]
-    
-    AppRouter -->|Catch-All: *| ErrorPage["ErrorPage (404 Not Found)"]
-```
+    AppRouter{"AppRoutes"}
 
-| Path | Layout | Description |
-| :--- | :--- | :--- |
-| `/` | `Index` | Homepage showcase featuring hero banner, value propositions, and curated asset highlights |
-| `/explore` | `Page` | Live catalog exploration with full-text search, categories filter, and sorting |
-| `/categories` | `Page` | Category-specific asset catalog view |
-| `/featured` | `Page` | Curated featured digital assets showcase |
-| `/asset/:slug` | `Page` | Detailed digital asset view with previews, author information, and license tiers |
-| `/signin` | Standalone | Secure authentication sign-in with Remember Me preference |
-| `/signup` | Standalone | User registration with real-time Zod schema validation and password strength indicator |
-| `/server` | Standalone | Server maintenance and unexpected error status fallback |
-| `*` | Standalone | Comprehensive 404 Not Found error layout |
+    AppRouter -->|"/"| LayoutIndex["Index Layout -> HomePage (14 Live Sections)"]
+    AppRouter -->|"/signin, /signup, /accept-invite"| StandaloneAuth["Standalone Auth & Invitation Flows"]
+    AppRouter -->|"/server, *"| SystemFallbacks["ServerPage & 404 ErrorPage"]
+
+    AppRouter -->|"Public Catalog & Info"| LayoutPage["Page Layout (Header + Navbar + CategoryMegaMenu + Footer)"]
+    LayoutPage --> Explore["ExplorePage (/explore, /catalog, /categories, /featured)"]
+    LayoutPage --> Detail["AssetDetailPage (/asset/:slug) + CheckoutReturnPage (/checkout/*)"]
+    LayoutPage --> Storefront["SellerStorefrontPage (/:sellerUrl)"]
+    LayoutPage --> LegalInfo["15 Info, Legal, Creator & Resource Pages"]
+
+    AppRouter -->|"Authenticated"| Guard{"ProtectedRoute"}
+    Guard --> DashLayout["DashboardLayout (/dashboard/*)"]
+    DashLayout --> BuyerPortal["Buyer Portal (/dashboard/buyer/*): Downloads, Keys, Orders, Invoices, Payments, Refunds"]
+    DashLayout --> SellerPortal["Seller Portal (/dashboard/seller/*): Overview, Storefront, Upload, Assets, Coupons, Sales, Payouts, Users RBAC"]
+    Guard --> SellerStudio["SellerLayout (/seller/*): Direct Studio Mirror"]
+```
 
 ---
 
@@ -85,237 +77,146 @@ flowchart TD
 
 ```text
 sell-digital-assets-website/
-├── public/                     # Static assets (favicons, manifest, logo.png)
+├── public/                              # favicon.ico, logo.png
 ├── src/
-│   ├── assets/                 # Plus Jakarta Sans variable font and local graphics
+│   ├── assets/                          # Plus Jakarta Sans WOFF2 font, icons & images
 │   ├── components/
-│   │   ├── common/             # Shared presentation components (AssetCard.tsx)
-│   │   └── ui/                 # Reusable UI primitives (Button, Card, Input, Checkbox, Badge, Modal, Skeleton, Spinner, EmptyState)
-│   ├── config/                 # Environment variables (env.ts)
-│   ├── context/                # Theme and Authentication context contracts
-│   ├── features/               # Feature-sliced domain modules
-│   │   ├── auth/               # Sign-in and sign-up mutations, Zod schemas, and types
-│   │   └── website/            # Landing sections (PromoBar, HeroSection, CuratedTabs, etc.), HomePage, ExplorePage, AssetDetailPage
-│   ├── hooks/                  # Custom React hooks (useAuth, useTheme, useDebounce, useLocalStorage)
-│   ├── layouts/website/        # Website shell layouts (Header, Navbar, Body, Footer, Index, Page, pages/)
-│   ├── lib/
-│   │   ├── icons/              # Unified SVG icon library (semantic.tsx, brands.tsx)
-│   │   ├── queryClient.ts      # TanStack Query client configuration
-│   │   └── utils.ts            # Utility functions (cn class merger)
-│   ├── provider/               # Context providers (ThemeProvider, AuthProvider)
-│   ├── routes/                 # Routing pipeline (AppRoutes.tsx, ProtectedRoute.tsx)
-│   ├── services/               # HTTP client & API service layer
-│   │   ├── api.ts              # Centralized fetch client with AbortController timeout management
-│   │   ├── queryKeys.ts        # TanStack Query cache key definitions
-│   │   ├── interceptors/       # Request and response interceptor pipeline
-│   │   └── v1/                 # Domain API services (assetService.ts, authService.ts, themeService.ts)
-│   ├── theme/                  # Theme styles, Tailwind CSS v4 stylesheets, and tokens
-│   ├── types/                  # Domain TypeScript interfaces (asset.ts, user.ts)
-│   ├── utils/                  # Currency, date, and file formatting utilities
-│   ├── App.tsx                 # Root application component
-│   └── main.tsx                # Client application bootstrap
-├── eslint.config.js            # Flat ESLint configuration with JSX A11y
-├── package.json
-├── tsconfig.app.json
-├── vercel.json                 # Vercel deployment & SPA rewrite routing
-└── vite.config.ts              # Vite bundler configuration & dev proxy (Port 5173)
+│   │   ├── common/                      # AssetCard, CookieConsentBanner, ScrollToTop, WatermarkOverlay
+│   │   └── ui/                          # Badge, Button, Card, Checkbox, EmptyState, Input, Label, Modal, Skeleton, Spinner
+│   ├── config/                          # env.ts, zod.ts (+ zod.test.ts)
+│   ├── context/                         # authContext.ts, TelemetryContext.ts, themeContext.ts
+│   ├── features/
+│   │   ├── auth/                        # useSignInMutation, useSignUpMutation, Zod schemas, AcceptInvitePage.tsx
+│   │   ├── dashboard/                   # DashboardLayout, Header, Sidenav, Footer, navigationHelper,
+│   │   │   ├── pages/buyer/             # BuyerDownloadsPage, BuyerLicensesPage, BuyerOrdersPage, BuyerPaymentsPage, BuyerRefundsPage
+│   │   │   ├── pages/seller/            # SellerOverviewPage, SellerAssetsPage, SellerCouponsPage, SellerSalesPage,
+│   │   │   │                            # SellerPayoutsPage, SellerPayoutSettingsPage, RolesPage, PermissionsPage, MembersPage
+│   │   │   └── services/                # dashboardNavigationService.ts (+ .test.ts) — permission-filtered nav
+│   │   ├── public-catalog/              # Public AssetCard & SellerStorefrontPage.tsx
+│   │   ├── seller-dashboard/            # QuickUploadPage, CompleteAssetDetailsPage, StorefrontSetupPage,
+│   │   │                                # BannerCropModal, CoverCropModal, QuickUploadDropzone, useFastAssetUpload (+ tests)
+│   │   └── website/                     # 14 landing components, CheckoutModal, InfoPageShell, HomePage, ExplorePage,
+│   │                                    # AssetDetailPage, CheckoutReturnPage & 15 legal/creator/resource pages
+│   ├── hooks/                           # useAuth, useBanners, useCategories, useCategoryTaxonomy, useDebounce,
+│   │                                    # useOrganization, usePageDwellTracker, useSectionObserver, useTelemetry, useTheme
+│   ├── layouts/                         # website/ (Index, Page, Header, Navbar, CategoryMegaMenu, Body, Footer, pages/) + SellerLayout
+│   ├── lib/                             # icons/ (semantic & brands), queryClient.ts, utils.ts
+│   ├── provider/                        # AuthProvider, TelemetryProvider, ThemeProvider
+│   ├── routes/                          # AppRoutes.tsx, ProtectedRoute.tsx
+│   ├── services/
+│   │   ├── api.ts, queryKeys.ts         # Fetch wrapper (15s timeout), TanStack query keys
+│   │   ├── interceptors/                # requestInterceptor.ts, responseInterceptor.ts
+│   │   ├── telemetry/                   # telemetryClient.ts, telemetryStorage.ts, telemetryTypes.ts
+│   │   └── v1/                          # 14 domain services + Vitest suites (asset, auth, banner, bottomBanner, category,
+│   │                                    # coupon, download, hero, license, notification, organization, payment, sellerUser, theme)
+│   ├── theme/                           # Material 3 tokens & Tailwind CSS v4 styles
+│   ├── types/                           # asset, banner, category, coupon, hero, license, user
+│   └── utils/                           # clipboard, currency, date, errors, file, media, sanitize, slugValidator (+ tests)
+└── vite.config.ts                       # Port 5173, /api proxy, manualChunks, heroDataSyncPlugin & htmlTemplatePlugin
 ```
 
 ---
 
-## 4. HTTP Interceptor Pipeline & API Client
+## 4. HTTP Interceptor Pipeline, Commerce Checkout & Telemetry
 
-All network communications traverse the centralized `api.ts` client:
-
+### 4.1 Centralized HTTP Pipeline (`src/services/api.ts`)
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Component as React View
+    actor View as React Feature Component
+    participant Query as TanStack Query v5
     participant API as api.ts Client
     participant ReqInt as requestInterceptor.ts
-    participant Backend as Backend API (Port 5000)
+    participant Backend as Backend API (/api/v1/*)
     participant ResInt as responseInterceptor.ts
 
-    Component->>API: apiClient.get("/api/v1/theme")
-    API->>ReqInt: buildRequestUrl() & prepareRequestHeaders()
-    ReqInt-->>API: Attaches active Bearer token & formats query parameters
-    API->>Backend: HTTP Request (with 15s AbortController timeout)
+    View->>Query: useQuery / useMutation
+    Query->>API: apiClient.request(endpoint, opts)
+    API->>ReqInt: buildRequestUrl() & attach Bearer Token
+    API->>Backend: Fetch (15s AbortController timeout)
     Backend-->>API: HTTP Response
-    API->>ResInt: handleResponseError() / parseResponseBody()
-    alt Status 401 Unauthorized
-        ResInt->>Component: Dispatches "auth:unauthorized" custom window event
-    else Status 200 OK
-        ResInt-->>Component: Typed JSON Response Body
+    API->>ResInt: parseResponseBody() / handleResponseError()
+    alt 401 Unauthorized
+        ResInt->>View: Triggers single-flight refresh or "auth:unauthorized" event
+    else 2xx Success
+        ResInt-->>Query: Typed JSON data cached by queryKeys
     end
 ```
+
+### 4.2 Multi-Gateway Checkout & Fulfillment Flow
+- `CheckoutModal.tsx` queries enabled payment providers (`GET /api/v1/payments/providers`), validates optional seller coupons (`POST /api/v1/coupons/validate`), and initiates checkout (`POST /api/v1/payments/checkout`) for **Stripe Checkout**, **PayPal Orders v2**, or **Manual Bank Transfer** (displaying configured bank details/instructions and capturing the buyer's transfer reference).
+- External gateway returns land on `CheckoutReturnPage.tsx` (`/checkout/success`, `/checkout/cancel`), calling `POST /api/v1/payments/verify` or `POST /api/v1/payments/orders/:orderId/cancel` to reconcile order fulfillment, issue cryptographic license keys, and unlock immediate downloads.
+
+### 4.3 Privacy-First Telemetry Pipeline (`TelemetryProvider` & `telemetryClient.ts`)
+- `CookieConsentBanner.tsx` presents delayed non-intrusive privacy controls (`Accept All` vs `Essential Only`), firing `telemetry:consent_changed` in real time.
+- When not denied, `telemetryClient` buffers `page_view`, `dwell_heartbeat`, `search_query`, `add_to_cart`, and `seller_store_view` events and flushes every `5s` or `15` events to `POST /api/v1/analytics/events/batch` (using `navigator.sendBeacon` on `visibilitychange` / `beforeunload`).
 
 ---
 
 ## 5. Dynamic Theme Engine & Zero-FOUC Implementation
 
-1. **Synchronous Head Evaluation**:
-   - `index.html` contains an inline JavaScript snippet that reads local storage or system preferences (`prefers-color-scheme`) and applies the `.dark` class to `<html>` prior to the initial paint.
-2. **Dynamic Backend Palette Synchronization**:
-   - `src/services/v1/themeService.ts` queries the backend active theme (`GET /api/v1/theme` or `/theme/theme.css`) and maps color tokens to CSS variables (`--md-sys-color-primary`, `--md-sys-color-surface`, etc.) on the `:root` element.
-3. **Tailwind CSS v4 Integration**:
-   - The `@theme` directive in `src/theme/styles/theme.css` maps custom properties directly to Tailwind utility classes.
+1. **Synchronous Head Evaluation:** An inline script in `index.html` evaluates persisted theme mode or system `prefers-color-scheme` and applies `.dark` prior to initial paint.
+2. **Backend Palette Sync:** `ThemeProvider` and `src/services/v1/themeService.ts` query `/api/v1/theme/active` and map Material 3 color tokens onto `:root` custom properties bound to Tailwind CSS v4 `@theme` utilities.
 
 ---
 
-## 6. Authentication & Session Security
+## 6. Authentication, Session Watchdog & Multi-Store Switching
 
-1. **Dual Storage Architecture & Token Lifetimes**:
-   - **Access Token Lifetime**: 15 minutes (`auth_token`).
-   - **Refresh Token Lifetime**: 7 days default, 30 days when "Remember Me" is selected (`auth_refresh_token`).
-   - **Idle Session Inactivity Timeout**: 30 minutes (configurable via platform system settings).
-   - **Persistent Storage (`localStorage`)**: Used when the user selects "Remember Me", preserving session access across browser restarts.
-   - **Ephemeral Storage (`sessionStorage`)**: Used when "Remember Me" is unselected, terminating credentials when the browser tab is closed.
-
-2. **Concurrent Request Deduplication (In-Flight Refresh Mutex)**:
-   - Token refresh operations rotate the refresh token and revoke the consumed token's `jti` in PostgreSQL.
-   - To eliminate race conditions where multiple concurrent API requests encounter expired access tokens simultaneously, `authService.refreshSession()` employs a centralized in-flight mutex (`refreshPromise`).
-   - All concurrent callers receive the same pending refresh promise. Only a single `/api/v1/auth/refresh` request is dispatched to the backend, preventing replay errors and unexpected session terminations.
-
-3. **Reliable React 19 Session Hydration & Watchdog**:
-   - `AuthProvider` mounts in React 19 StrictMode safely using `AbortController` cancellation rather than one-way mount flags.
-   - StrictMode unmount/remount cycles reliably execute `verifySession` on the active instance.
-   - A 5-second failsafe watchdog guarantees that `isLoading` is resolved to `false`, preventing endless loading states under any network condition or edge case.
-
-4. **Expired Session Redirect & Destination Preservation**:
-   - When a session genuinely expires, or when token refresh fails with an unauthorized status:
-     - Storage keys (`auth_token`, `auth_refresh_token`, `auth_user`, `last_activity_timestamp`) are cleanly purged.
-     - The user's intended route (e.g. `/dashboard/seller/overview`) is saved in `sessionStorage.setItem("auth_redirect_url", target)` and encoded into the query string `/?redirect=${target}`.
-     - The user is redirected to the public home page (`/`) and presented with a Sonner toast: `"Your session has expired. Please sign in again."`.
-     - Upon navigating to `/signin` and authenticating, `SignInPage` inspects the saved redirect target and seamlessly routes the seller back to their protected destination.
-
-5. **Tab Visibility & Background Renewal**:
-   - Tab revisit listeners (`visibilitychange` and `window.focus`) evaluate idle timeouts and re-validate or refresh the session in the background when the user returns to an inactive tab.
-
-6. **Schema-Driven Form Validation & Toast Feedback**:
-   - Sign-in and sign-up forms utilize **React Hook Form** paired with **Zod** schemas (`signInSchema.ts`, `signUpSchema.ts`).
-   - All feedback follows the strict popup standard (zero inline error text); validation and operational failures are communicated exclusively via Sonner toast popups.
+1. **Dual Storage & Token Lifetimes:** Access tokens (`auth_token`, default `15m`) and refresh tokens (`auth_refresh_token`, default `7d` / `30d` Remember Me) persist in `localStorage` when Remember Me is enabled and `sessionStorage` otherwise, paired with configurable idle session timeouts (`30m` default).
+2. **In-Flight Refresh Mutex:** `authService.refreshSession()` deduplicates concurrent expired-token renewals through a single shared promise (`refreshPromise`) to prevent replay rejections against rotated `jti` entries in `revoked_tokens`.
+3. **React 19 StrictMode Hydration & Watchdog:** `AuthProvider` uses `AbortController` cleanup and a 5-second watchdog failsafe so `isLoading` always settles cleanly.
+4. **Expired Session Redirect & Destination Preservation:** Genuine expiration clears storage keys, preserves the protected route in `sessionStorage` (`auth_redirect_url`) and `/?redirect=...`, displays a Sonner toast (`"Your session has expired. Please sign in again."`), and restores the destination after sign-in.
+5. **Multi-Store Workspace Switcher & Buyer-to-Seller Upgrade:** Authenticated users can upgrade to a Seller (`POST /api/v1/auth/become-seller`) or switch seamlessly between their primary account and invited stores (`POST /api/v1/auth/switch-store`).
 
 ---
 
-## 7. Mobile-First Responsive Design, Spacing Density & Zero-Overflow Architecture
+## 7. Mobile-First Responsive Design & Zero-Overflow Architecture
 
-1. **Mobile-First Layout Topology**:
-   - Layouts are designed mobile-first from 320px screens upward, progressively enhancing across tablet, laptop, and ultra-wide viewports.
-   - Hero headlines and marketing titles scale responsively (`text-3xl sm:text-5xl lg:text-6xl font-black`) with text balancing to prevent orphaned single-word lines.
-   - Screen-spanning containers use dynamic viewport units (`dvh`, `dvw`) to avoid height jumps as browser navigation chrome collapses on scroll.
-
-2. **Card Geometry, Sizing & Motion Restraint**:
-   - Base card wrappers (`Card.tsx`) enforce targeted transitions (`transition-colors duration-150`) rather than `transition-all` to ensure zero layout shift (CLS = 0).
-   - Card headers, bodies, and footers adopt standard compact mobile padding: `p-4 sm:p-6` (and `p-4 sm:p-6 pt-0`).
-   - Catalog asset cards implement space-efficient density (`p-3.5 sm:p-5 space-y-3 sm:space-y-4`).
-   - Modal action button rows automatically stack on mobile screens (`flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 sm:gap-3 p-4 sm:px-6`), with scroll containment (`overscroll-contain`) and dynamic viewport heights (`max-h-[75dvh]`).
-
-3. **Zero Horizontal Overflow Principle**:
-   - Global `overflow-x: hidden` band-aids on body elements are strictly forbidden. Layouts must never overflow horizontally.
-   - All flex children and grid items specify `min-w-0` to eliminate intrinsic track expansion caused by long filenames or paths.
-   - Sliding hero showcase heights scale responsively (`h-72 sm:h-96 md:h-120 lg:h-150`) to keep landing pages usable on small devices.
-   - Dashboard tables and explore filters run with `overflow-x-auto w-full overscroll-x-contain`, with truncation on variable-length text strings.
+1. **Mobile-First Layout Topology:** Designed from 320px smartphones upward using fluid typography (`text-3xl sm:text-5xl lg:text-6xl font-black`), dynamic viewport units (`dvh`/`dvw`), and responsive hero slider heights (`h-72 sm:h-96 md:h-120 lg:h-150`).
+2. **CLS-Safe Geometry & Strict Popup Policy:** `Card.tsx` uses targeted `transition-colors duration-150` (never `transition-all`), `p-4 sm:p-6` padding (`p-3.5 sm:p-5` on `AssetCard`), stacked mobile modal footers (`flex-col-reverse sm:flex-row`), and zero inline form error text (100% Sonner popups).
+3. **Zero Horizontal Overflow:** No global `overflow-x: hidden` on `body`/`html`; flex and grid children apply `min-w-0`; wide dashboard tables remain contained (`overflow-x-auto w-full overscroll-x-contain`) or stack into mobile cards.
 
 ---
 
-## 8. Build & Quality Assurance Standards
+## 8. Seller Store Users, Team RBAC & Invitation Architecture
+
+1. **Dedicated Store Users Pages:** Integrated into `/dashboard/seller/users/{roles,permissions,members}` (and `/seller/users/*` mirror) via `RolesPage.tsx`, `PermissionsPage.tsx`, and `MembersPage.tsx`, backed by `sellerUserService.ts` and TanStack Query (`queryKeys.sellerUsers`).
+2. **Separate `seller_members` Model & 16 Granular Permissions:**
+   - Platform accounts live in `users` (`ADMIN`, `SELLER`, `BUYER`); store collaborators live in `seller_members` bound to `seller_id` with store-scoped roles (`MANAGER`, `USER`, `ANALYST`, plus seller-managed store roles via `POST /api/v1/seller/users/roles`).
+   - Store owners customize the 16-permission matrix (`analytics:view`, `products:*`, `coupons:*`, `orders:view`, `financial:view`, `storefront:*`, `team:*`, `settings:*`) atomically via `PUT /api/v1/seller/users/roles/permissions`.
+   - `dashboardNavigationService.ts` dynamically filters Seller sidebar navigation items based on the active member's permission set.
+3. **Email & In-App Store Invitation Flow:**
+   - Inviting a team member generates a hashed 7-day token and delivers both an in-app notification and an optional SMTP email.
+   - Recipients verify/accept via `/accept-invite` (`AcceptInvitePage.tsx` -> `GET /api/v1/auth/invitations/verify`, `POST /api/v1/auth/invitations/accept-token`) or respond inside dashboard notifications (`POST /api/v1/auth/invitations/:memberId/respond`).
+4. **Multi-Tenant Isolation:** Backend middleware binds `req.actingSellerId` and blocks cross-store tampering or privilege escalation to platform roles.
+
+---
+
+## 9. Persistent Coupon & Discount System Architecture
+
+1. **PostgreSQL Schema (`coupons` & `coupon_redemptions`):**
+   - `coupons`: Seller-owned (`seller_id`), globally unique normalized uppercase `code`, integer `discount_percent` (`1%–90%`), UTC window (`ends_at > starts_at`), optional `usage_limit`, atomic `usage_count`, and `is_active` toggle.
+   - `coupon_redemptions`: Enforces one coupon per checkout order via `UNIQUE (order_id) WHERE order_id IS NOT NULL`.
+2. **Authoritative Backend Validation & Atomic Redemption:**
+   - Discounts apply only to paid, published assets owned by the coupon's seller; free (`$0.00`) assets are excluded and client-supplied prices are never trusted.
+   - Checkout atomically increments `usage_count` with `WHERE usage_limit IS NULL OR usage_count < usage_limit` and rolls back on payment cancellation/failure.
+3. **Seller Coupons Module (`SellerCouponsPage.tsx`):**
+   - Mounted at `/dashboard/seller/assets/coupons` (aliases `/dashboard/seller/coupons`, `/seller/assets/coupons`), displaying KPIs (Total Coupons, Active Codes, Redemptions, Total Discount Given) and one-click **"Copy Share Message"** clipboard formatting with Sonner feedback.
+
+---
+
+## 10. Build & Quality Assurance Standards
 
 ```powershell
-# Type checking
+# Strict TypeScript check
 npx tsc -b
 
-# Linting with JSX Accessibility rules
+# ESLint 9 + JSX Accessibility rules (0 warnings / 0 errors)
 npm run lint
 
-# Production build
+# Vitest 5 unit & service test suite
+npm test
+
+# Production build verification
 npm run build
 ```
-
----
-
-## 9. Seller Store Users & Team Management Architecture (RBAC)
-
-1. **Dedicated Store Users Module**:
-   - Integrated into the Seller Dashboard under `/dashboard/seller/users` (canonical) and `/seller/users` (studio layout), with backwards compatibility aliases for `/dashboard/seller/team` and `/seller/team`.
-   - Feature page (`src/features/dashboard/pages/seller/SellerUsersPage.tsx`) backed by `sellerUserService.ts` and TanStack Query (`queryKeys.sellerUsers`).
-
-2. **Dynamic PostgreSQL Database Roles**:
-   - Available store roles are fetched dynamically from the database (`GET /api/v1/seller/users/roles`) filtered by `scope = 'SELLER_STORE'`.
-   - Sellers can assign existing database roles to their store team members, but cannot add, edit, or delete database roles.
-   - Seeded database roles:
-     - `MANAGER` (ID: 4, slug: `manager`): Full store management access except store ownership transfer.
-     - `USER` (ID: 5, slug: `user`): Delegated permissions to draft and upload assets.
-     - `ANALYST` (ID: 6, slug: `analyst`): Read-only access to sales and analytics.
-
-3. **Backend Multi-Tenant Isolation & Privilege Escalation Defense**:
-   - Each seller can manage strictly their own store team members (`parent_seller_id = seller.id`).
-   - Cross-store team member tampering or viewing is blocked at the database and service layer (returns 404/409).
-   - Sellers cannot escalate permissions to platform roles (`ADMIN`, `SELLER`).
-   - Existing buyer accounts without a parent seller can be onboarded to a seller's team, while existing team members cannot be poached by another store (409 Conflict).
-
-4. **Rigorous Operational RBAC Enforcement**:
-   - **Store Team Management**: Only store owners (`SELLER` or `ADMIN`) can provision, update, or remove team members (`requireStoreOwnerAccess`).
-   - **Asset Mutations**: Read-only roles such as `ANALYST` are strictly forbidden from creating, updating, deleting, or uploading assets across `/api/v1/seller/assets` (`requireAssetMutationAccess`), receiving HTTP 403 Forbidden.
-   - **UI & Error Reporting Standards**: Full compliance with Rule 4 (Strict Popup Notification Policy via Sonner toasts; zero inline error text) and zero layout shift skeletons.
-
----
-
-## 10. Persistent Coupon & Discount System Architecture
-
-1. **Database Schema & Entity Models**:
-   - `coupons`:
-     - `id`: UUID Primary Key (`gen_random_uuid()`).
-     - `seller_id`: UUID Foreign Key referencing `users(id)` with `ON DELETE CASCADE`.
-     - `code`: Normalized uppercase string (`VARCHAR(50)`), unique across marketplace via `CREATE UNIQUE INDEX idx_coupons_code ON coupons (UPPER(code))`.
-     - `description`: Optional promotional description (`TEXT`).
-     - `discount_percent`: Percentage discount integer constrained to `1% - 90%` (`CHECK (discount_percent >= 1 AND discount_percent <= 90)`).
-     - `starts_at` & `ends_at`: UTC timestamps with boundary constraint `CHECK (ends_at > starts_at)`.
-     - `usage_limit`: Optional positive integer (`NULL` represents unlimited redemptions).
-     - `usage_count`: Integer counter incremented atomically on successful checkout redemptions.
-     - `is_active`: Seller-controlled boolean activation toggle (default `TRUE`).
-   - `coupon_redemptions`:
-     - `id`: UUID Primary Key.
-     - `coupon_id`: UUID Foreign Key referencing `coupons(id)` with `ON DELETE CASCADE`.
-     - `buyer_id`: UUID Foreign Key referencing `users(id)`.
-     - `order_id`: UUID with unique index `CREATE UNIQUE INDEX idx_coupon_redemptions_order_unique ON coupon_redemptions (order_id) WHERE order_id IS NOT NULL`, strictly enforcing one coupon per checkout order.
-     - `discount_amount`, `currency`, `original_subtotal`, `discounted_subtotal`, `status`, `created_at`, `updated_at`.
-
-2. **Core Business Rules & Authoritative Discount Calculation**:
-   - **Seller Ownership Isolation**: Every coupon belongs exclusively to its creator (`seller_id`). A seller cannot view, modify, activate, or delete another seller's coupons.
-   - **Applicable Products**: Coupons discount only paid, published assets owned by that seller. Items from other merchants in a multi-item cart are never discounted.
-   - **Free Asset Exclusion**: Free assets ($0.00) are strictly ineligible for coupon discounts.
-   - **Zero Client Trust**: All subtotals, eligibility, and discounts are calculated authoritatively by the backend using database asset tier pricing. Client prices or discounts are never trusted.
-   - **Status Computation**: Derived dynamically from dates, activation flag, and usage count (`active`, `inactive`, `scheduled`, `expired`).
-
-3. **Concurrency-Safe Atomic Checkout**:
-   - Atomic redemption using conditional SQL:
-     ```sql
-     UPDATE coupons
-     SET usage_count = usage_count + 1, updated_at = CURRENT_TIMESTAMP
-     WHERE id = $1
-       AND is_active = TRUE
-       AND starts_at <= CURRENT_TIMESTAMP
-       AND ends_at >= CURRENT_TIMESTAMP
-       AND (usage_limit IS NULL OR usage_count < usage_limit)
-     RETURNING *;
-     ```
-   - Two simultaneous checkouts cannot exceed the configured usage limit.
-   - Failed or cancelled payments rollback consumed usage via atomic decrement.
-   - Deleting a coupon with existing redemptions is prohibited to maintain audit records; sellers may deactivate it instead.
-
-4. **REST API Contracts (`sell-digital-assets-api`)**:
-   - `POST /api/v1/coupons` — Create coupon for authenticated seller (`authenticate`, `requireSellerAccess`, `requireAssetMutationAccess`).
-   - `GET /api/v1/coupons` — List seller's coupons with search, status filters, sorting, and aggregate KPI metrics.
-   - `GET /api/v1/coupons/:id` — Retrieve single owned coupon details.
-   - `PATCH /api/v1/coupons/:id` — Update permitted coupon fields.
-   - `PATCH /api/v1/coupons/:id/status` — Activate/deactivate coupon toggle.
-   - `DELETE /api/v1/coupons/:id` — Delete unredeemed coupon.
-   - `POST /api/v1/coupons/validate` — Validate coupon against cart items for authenticated buyers and return authoritative discounts.
-
-5. **Seller Dashboard Coupons Module (`sell-digital-assets-website`)**:
-   - Page route: `/dashboard/seller/assets/coupons`, `/seller/assets/coupons`, with aliases for `/dashboard/seller/coupons` and `/seller/coupons`.
-   - Feature page: `src/features/dashboard/pages/seller/SellerCouponsPage.tsx`.
-   - KPI Metrics: Total Coupons, Active Codes, Total Redemptions, Total Discount Given.
-   - One-Click **"Copy Share Message"**: Generates ready-to-share promotional text with percentage, dates, and store/asset links, copying to clipboard with Sonner feedback.
-   - Strict adherence to GEMINI.md: Zero inline error text (100% Sonner popup notifications), zero layout shift skeletons, mobile-first responsive cards and desktop tables.
-

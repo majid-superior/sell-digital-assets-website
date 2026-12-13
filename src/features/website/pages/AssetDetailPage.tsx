@@ -22,9 +22,9 @@ import {
 } from "@/components/ui/index.ts";
 import { toast } from "sonner";
 import { WatermarkOverlay } from "@/components/common/WatermarkOverlay.tsx";
+import { CheckoutModal } from "@/features/website/components/CheckoutModal.tsx";
 import { assetService } from "@/services/v1/assetService.ts";
 import { downloadService } from "@/services/v1/downloadService.ts";
-import { licenseService } from "@/services/v1/licenseService.ts";
 import { queryKeys } from "@/services/queryKeys.ts";
 import { useAuth } from "@/hooks/useAuth.ts";
 import { usePageDwellTracker } from "@/hooks/usePageDwellTracker.ts";
@@ -63,11 +63,11 @@ export const AssetDetailPage: React.FC = () => {
     const [selectedTierOverride, setSelectedTierOverride] = useState<TierType | null>(null);
     const selectedTierType: TierType = selectedTierOverride ?? (asset?.tiers?.[0]?.tier_type || "personal");
 
-    // Deliverable Download Modal state
+    // Deliverable Download & Multi-Gateway Checkout Modal state
     const [isDownloadModalOpen, setIsDownloadModalOpen] = useState(false);
+    const [isCheckoutModalOpen, setIsCheckoutModalOpen] = useState(false);
     const [downloadLicenseKey, setDownloadLicenseKey] = useState("");
     const [isDownloading, setIsDownloading] = useState(false);
-    const [isIssuingLicense, setIsIssuingLicense] = useState(false);
 
     if (!asset && !isLoading) {
         return <Navigate to="/explore" replace />;
@@ -191,7 +191,7 @@ export const AssetDetailPage: React.FC = () => {
         ? seller.name
         : "Verified Creator";
 
-    const handleCheckoutOrTestLicense = async () => {
+    const handleOpenCheckout = () => {
         if (asset?.id) {
             trackAddToCart(
                 asset.id,
@@ -208,28 +208,7 @@ export const AssetDetailPage: React.FC = () => {
             return;
         }
 
-        // Prevent arbitrary free license creation in production
-        if (!import.meta.env.DEV) {
-            toast.info("Checkout Integration", {
-                description: "Live checkout and payment processing is currently in configuration. Instant test license issuance is disabled in production.",
-            });
-            return;
-        }
-
-        try {
-            setIsIssuingLicense(true);
-            const issued = await licenseService.issueTestLicense(asset.id, user.id, selectedTierType);
-            toast.success("Order Processed (DEV Mode)", {
-                description: `Test License Issued: ${issued.license_key}. You can now download the deliverable.`,
-            });
-            setDownloadLicenseKey(issued.license_key);
-            setIsDownloadModalOpen(true);
-        } catch (err) {
-            const errorMsg = err instanceof Error ? err.message : "Failed to issue license";
-            toast.error("Checkout Failed", { description: errorMsg });
-        } finally {
-            setIsIssuingLicense(false);
-        }
+        setIsCheckoutModalOpen(true);
     };
 
     const handleExecuteDownload = async (e: React.FormEvent) => {
@@ -472,8 +451,7 @@ export const AssetDetailPage: React.FC = () => {
                                     variant="primary"
                                     size="lg"
                                     className="w-full shadow-lg shadow-primary/20 text-base cursor-pointer"
-                                    onClick={handleCheckoutOrTestLicense}
-                                    isLoading={isIssuingLicense}
+                                    onClick={handleOpenCheckout}
                                     leftIcon={<Icons.Cart size={18} />}
                                 >
                                     Buy Now ({formatCurrency(currentPrice, asset.currency)})
@@ -579,6 +557,21 @@ export const AssetDetailPage: React.FC = () => {
                     </Card>
                 </div>
             </div>
+
+            {/* Multi-Gateway Checkout Modal */}
+            <CheckoutModal
+                isOpen={isCheckoutModalOpen}
+                onClose={() => setIsCheckoutModalOpen(false)}
+                assetId={asset.id}
+                assetTitle={asset.title}
+                tierType={selectedTierType}
+                unitPrice={typeof currentPrice === "number" ? currentPrice : Number(currentPrice) || 0}
+                currency={asset.currency}
+                onFreeOrderCompleted={(licenseKey) => {
+                    setDownloadLicenseKey(licenseKey);
+                    setIsDownloadModalOpen(true);
+                }}
+            />
 
             {/* Download Deliverable Modal */}
             <Modal

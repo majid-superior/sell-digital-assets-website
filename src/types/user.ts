@@ -32,6 +32,56 @@ export interface SellerProfile {
   joinedDate: string;
 }
 
+export interface AvailableStoreWorkspace {
+  sellerId: string;
+  memberId: string | null;
+  storeTitle: string;
+  storeUrl: string;
+  sellerName: string;
+  isOwner: boolean;
+  role: string;
+  roleName: string;
+  roleId: number;
+  permissions: string[];
+}
+
+export interface PendingStoreInvite {
+  memberId: string;
+  sellerId: string;
+  storeTitle: string;
+  storeUrl: string;
+  sellerName: string;
+  role: string;
+  roleName: string;
+  invitedAt: string;
+}
+
+export interface InvitationVerificationDetails {
+  memberId: string;
+  sellerId: string;
+  email: string;
+  name: string;
+  storeTitle: string;
+  storeUrl: string;
+  sellerName: string;
+  role: string;
+  roleName: string;
+  status: string;
+  hasMainAccount: boolean;
+  requiresPassword: boolean;
+}
+
+export interface AcceptInvitationResult {
+  accepted: boolean;
+  autoSignedIn: boolean;
+  hasMainAccount: boolean;
+  email: string;
+  storeTitle: string;
+  user?: User;
+  token?: string;
+  refreshToken?: string;
+}
+
 export interface User {
   id: string;
   url: string; // Starts as "" (empty string); set by seller to e.g. "seller01", "seller02"
@@ -46,6 +96,12 @@ export interface User {
   parent_seller_id?: string | null;
   storefront_id?: string | null;
   store_title?: string | null;
+  has_main_account?: boolean;
+  principal_user_id?: string | null;
+  main_account_role?: string | null;
+  active_store_id?: string | null;
+  available_stores?: AvailableStoreWorkspace[];
+  pending_invites?: PendingStoreInvite[];
   allowed_permissions?: string[];
   permissions?: string[];
   avatarUrl?: string;
@@ -123,6 +179,11 @@ export interface StoreTeamMember {
   store_url?: string | null;
   store_title?: string | null;
   status: "active" | "suspended" | "pending" | "deactive";
+  invite_sent?: boolean;
+  delivery_mode?: "smtp" | "in_app_only";
+  invite_url?: string;
+  invited_at?: string | null;
+  accepted_at?: string | null;
   allowed_permissions?: string[];
   permissions?: string[];
   created_at: string;
